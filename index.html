@@ -24,7 +24,7 @@ header{display:flex;justify-content:space-between;padding:10px 12px 8px;font-wei
 main{position:relative;flex:1;min-height:0;touch-action:none}
 nav{display:flex;background:#0005}
 button{font:inherit;cursor:pointer;touch-action:manipulation}
-nav button{flex:auto;padding:0 4px;min-height:52px;border:0;background:none;color:#fff;font-weight:700;font-size:min(17px,4.6vw);white-space:nowrap}
+nav button{flex:auto;padding:0 4px;min-height:52px;border:0;background:none;color:#fff;font-weight:700;font-size:min(17px,3.8vw);white-space:nowrap}
 nav button:active{background:#fff3}
 nav button:disabled{opacity:.4}
 :focus-visible{outline:3px solid #ffd83b;outline-offset:-3px}
@@ -49,6 +49,11 @@ nav button:disabled{opacity:.4}
 .card.down{border:2px solid #fff;background:#1546b8;
  background-image:repeating-linear-gradient(45deg,#fff1 0 6px,#0000 6px 12px),repeating-linear-gradient(-45deg,#0003 0 6px,#0000 6px 12px)}
 .card.down>*{display:none}
+#duoP{position:absolute;display:grid;place-content:center;text-align:center;font-size:min(15px,3.8vw);font-weight:700;line-height:1.25;border-radius:10px;background:#0004;padding:4px;overflow:hidden}
+input.txt{font:inherit;font-size:20px;font-weight:700;width:100%;min-height:48px;padding:0 12px;border:1px solid #999;border-radius:10px;background:#fff;color:#111;-webkit-user-select:text;user-select:text}
+#code{text-transform:uppercase;letter-spacing:.2em}
+#bigcode{font-size:52px;font-weight:700;letter-spacing:.14em;text-align:center;margin:6px 0}
+[hidden]{display:none!important}
 #pass{position:absolute;right:6px;font-size:14px;font-weight:700;text-shadow:0 1px 2px #0008}
 dialog{border:0;border-radius:16px;padding:20px;width:min(92vw,400px);max-height:92dvh;overflow:auto;color:#111;background:#fff;box-shadow:0 12px 50px #000a}
 dialog::backdrop{background:#0009}
@@ -82,7 +87,7 @@ nav{padding-bottom:env(safe-area-inset-bottom)}
 </svg>
 <header><span id="score"></span><span id="time"></span><span id="moves"></span></header>
 <main id="board"></main>
-<nav><button id="undo">Undo</button><button id="check">Check moves</button><button id="new">New game</button><button id="set">Settings</button></nav>
+<nav><button id="undo">Undo</button><button id="check">Check moves</button><button id="new">New game</button><button id="duo" hidden>2 Players</button><button id="set">Settings</button></nav>
 
 <dialog id="dNew"><h2>Start over?</h2><p>This game will end where it is.</p>
 <div class="row"><button class="go" id="deal">Deal new game</button></div>
@@ -103,8 +108,24 @@ nav{padding-bottom:env(safe-area-inset-bottom)}
 <p id="stats"></p>
 <div class="row"><button id="reset">Reset money and stats</button><button class="go" data-close>Done</button></div></dialog>
 
+<dialog id="dDuo"><div id="lobby"><h2>Play together</h2>
+<p>You each get your own deck and table. The 8 piles in the middle are shared. Most cards in the middle wins.</p>
+<p id="lerr" role="alert" style="color:#b00010;font-weight:700"></p>
+<label for="name">Your name</label><input class="txt" id="name" maxlength="10" autocomplete="off">
+<div class="row"><button class="go" id="host">Start a game</button></div>
+<p style="margin-bottom:4px"><b>Or join one:</b> type the code from the other phone</p>
+<input class="txt" id="code" maxlength="5" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="Game code">
+<div class="row"><button id="join">Join game</button><button data-close>Close</button></div></div>
+<div id="wait"><h2 id="wt"></h2><div id="bigcode"></div><p id="wp"></p><div class="row"><button id="wcancel">Cancel</button></div></div></dialog>
+
+<dialog id="dLeave"><h2>Leave this game?</h2><p>It ends for both of you. Your solo game is still saved.</p>
+<div class="row"><button id="leave">Leave</button><button class="go" data-close>Keep playing</button></div></dialog>
+
+<dialog id="dEnd"><h2 id="et"></h2><p id="ep"></p><div class="row"><button class="go" id="rematch">Play again</button><button id="eleave">Leave</button></div></dialog>
+
 <dialog id="dWin"><h2>You won!</h2><p id="wtext"></p><div class="row"><button class="go" id="again">Deal new game</button></div></dialog>
 
+<script src="peerjs.min.js"></script>
 <script>
 const $=i=>document.getElementById(i), RANK=['A',2,3,4,5,6,7,8,9,10,'J','Q','K'], SUIT=['spades','hearts','clubs','diamonds'];
 const suit=c=>c/13|0, rank=c=>c%13, red=c=>suit(c)%2===1;
@@ -117,7 +138,9 @@ const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let opt={riffles:12,passes:0,keep:false,bank:0,played:0,won:0,...load('vs-opt',{})};
 if(opt.v!==2)Object.assign(opt,{riffles:12,passes:0,v:2}); // moves phones that saved the old defaults (7 riffles, 3 passes) to the new ones, once
 let S,sel=null,can=new Set(),checking=0;
-const save=()=>{store('vs-game',S);store('vs-opt',opt)};
+let D=null; // the two-player game, if there is one (see 'Two players' below)
+const duo=()=>!!D&&D.g>0, passes=()=>duo()?D.passes:opt.passes;
+const save=()=>{duo()?store('vs-duo',{D,S,at:Date.now()}):store('vs-game',S);store('vs-opt',opt)};
 
 /* ---------- shuffle: real riffles, using the phone's secure random numbers ---------- */
 function rnd(n){const a=new Uint32Array(1),lim=Math.floor(2**32/n)*n;do crypto.getRandomValues(a);while(a[0]>=lim);return a[0]%n}
@@ -134,46 +157,49 @@ function newGame(){
  if(S&&S.moves&&opt.keep)opt.bank+=result();
  let d=S?gather():[...Array(52).keys()];
  for(let i=0;i<opt.riffles;i++)d=riffle(d);
+ S=fresh(d);S.start=core();sel=null;save();render()}
+function fresh(d){
  const tab=[[],[],[],[],[],[],[]];let n=0;
  for(let r=0;r<7;r++)for(let c=r;c<7;c++)tab[c].push(d[n++]);
- S={stock:d.slice(n).reverse(),waste:[],found:[[],[],[],[]],tab,down:[0,1,2,3,4,5,6],fan:0,pass:1,moves:0,time:0,over:false,counted:false,hist:[]};
- S.start=core();sel=null;save();render()}
+ return{stock:d.slice(n).reverse(),waste:[],found:[[],[],[],[]],tab,down:[0,1,2,3,4,5,6],fan:0,pass:1,moves:0,time:0,over:false,counted:false,hist:[]}}
 const result=()=>-52+5*S.found.flat().length;
-function step(){S.hist.push(core());if(S.hist.length>300)S.hist.shift();S.moves++;if(!S.counted){S.counted=true;opt.played++}}
-function undo(){if(!S.hist.length||S.over||ready())return;const m=S.moves;Object.assign(S,JSON.parse(S.hist.pop()));S.moves=m+1;sel=null;save();render()}
+function step(){S.hist.push(core());if(S.hist.length>300)S.hist.shift();S.moves++;if(duo()){D.done[D.me]=-1;return}if(!S.counted){S.counted=true;opt.played++}}
+function undo(){if(!S.hist.length||S.over||ready()||busy())return;const m=S.moves;Object.assign(S,JSON.parse(S.hist.pop()));S.moves=m+1;sel=null;save();render()}
 function draw(){
  sel=null;
  if(S.stock.length){step();S.fan=Math.min(3,S.stock.length);for(let i=0;i<S.fan;i++)S.waste.push(S.stock.pop())}
  else if(S.waste.length&&canRecycle()){step();S.stock=S.waste.reverse();S.waste=[];S.fan=0;S.pass++}
  save();render()}
-const canRecycle=()=>!opt.passes||S.pass<opt.passes;
+const canRecycle=()=>!passes()||S.pass<passes();
 function cardsOf(s){
- if(!s)return[];
+ if(!s||s.p==='x'||s.p==='s')return[];
  if(s.p==='w')return S.waste.slice(-1);
  if(s.p==='f')return S.found[s.i].slice(-1);
  return s.k>=S.down[s.i]?S.tab[s.i].slice(s.k):[]}
 function legal(s,d){
  const cs=cardsOf(s);if(!cs.length||!d)return false;const c=cs[0];
- if(d.p==='f'){const f=S.found[d.i];if(cs.length>1||s.p==='f')return false;
+ if(d.p==='f'){if(duo())return cs.length===1&&s.p!=='f'&&pileFor(c,d.i)>=0;const f=S.found[d.i];if(cs.length>1||s.p==='f')return false;
   return f.length?suit(f[0])===suit(c)&&rank(c)===f.length:rank(c)===0}
  if(d.p==='t'){if(s.p==='t'&&s.i===d.i)return false;const t=S.tab[d.i];
   if(!t.length)return rank(c)===12;const e=t[t.length-1];return red(e)!==red(c)&&rank(e)===rank(c)+1}
  return false}
-function move(s,d){
- if(S.over||!legal(s,d))return false;
- const cs=cardsOf(s);step();
+function take(s){ // removes the cards being moved and turns over what was under them
  if(s.p==='w'){S.waste.pop();S.fan=Math.min(S.waste.length,Math.max(1,S.fan-1))}
  else if(s.p==='f')S.found[s.i].pop();
- else{const t=S.tab[s.i];t.length=s.k;if(t.length&&S.down[s.i]>=t.length)S.down[s.i]=t.length-1}
+ else{const t=S.tab[s.i];t.length=s.k;if(t.length&&S.down[s.i]>=t.length)S.down[s.i]=t.length-1}}
+function move(s,d){
+ if(S.over||busy()||!legal(s,d))return false;
+ if(duo()&&d.p==='f')return play(s,d);
+ const cs=cardsOf(s);step();take(s);
  (d.p==='f'?S.found[d.i]:S.tab[d.i]).push(...cs);
  sel=null;
- if(S.found.every(f=>f.length===13)){S.over=true;opt.won++;setTimeout(win,500)}
+ if(!duo()&&S.found.every(f=>f.length===13)){S.over=true;opt.won++;setTimeout(win,500)}
  save();render();finish();return true}
 /* Auto-finish: only once every card is face up and the stock and waste are empty, when the win is certain */
 const ready=()=>!S.over&&!S.stock.length&&!S.waste.length&&S.down.every(d=>!d);
 let fin=0;
 function finish(){clearTimeout(fin);if(ready())fin=setTimeout(()=>{
- if(!ready())return;if(document.querySelector('dialog[open]'))return finish();
+ if(!ready()||busy()||(duo()&&!live()))return;if(document.querySelector('dialog[open]'))return finish();
  let best=null; // lowest card first
  S.tab.forEach((t,i)=>{if(t.length)for(let f=0;f<4;f++){const a={p:'t',i,k:t.length-1},b={p:'f',i:f};if(legal(a,b)&&(!best||rank(t.at(-1))<best.r))best={a,b,r:rank(t.at(-1))}}});
  if(best)move(best.a,best.b)},130)}
@@ -182,19 +208,24 @@ function win(){$('wtext').textContent=`${money(result())} in ${clock()} with ${S
 /* ---------- drawing ---------- */
 const board=$('board'),L={};
 const slots=[],els=[];
-for(let i=0;i<12;i++){const e=document.createElement('div');e.className='slot'+(i>4?' t':'');if(i<4)e.textContent='A';board.append(e);slots.push(e)}
+for(let i=0;i<16;i++){const e=document.createElement('div');e.className='slot'+(i>4&&i<12?' t':'');if(i<4||i>11)e.textContent='A';board.append(e);slots.push(e)}
 const msgEl=document.createElement('div');msgEl.id='msg';msgEl.setAttribute('role','status');board.append(msgEl);
 const passEl=document.createElement('div');passEl.id='pass';board.append(passEl);
-for(let c=0;c<52;c++){const e=document.createElement('div'),u=k=>`<svg class="${k}"><use href="#s${suit(c)}"/></svg>`;
- e.innerHTML=`<b>${RANK[rank(c)]}</b>${u('s')}${u('m')}`;board.append(e);els.push(e)}
+const duoP=document.createElement('div');duoP.id='duoP';board.append(duoP);
+const face=c=>{const e=document.createElement('div'),u=k=>`<svg class="${k}"><use href="#s${suit(c)}"/></svg>`;
+ e.innerHTML=`<b>${RANK[rank(c)]}</b>${u('s')}${u('m')}`;board.append(e);return e};
+for(let c=0;c<52;c++)els.push(face(c));
+let els2=[]; // the other player's cards, made when first needed
 const money=n=>(n<0?'−$':'$')+Math.abs(n);
 const clock=()=>`${S.time/60|0}:${String(S.time%60).padStart(2,'0')}`;
 function layout(){
  const W=board.clientWidth,H=board.clientHeight;
- let w=Math.min((W-8)/7.3,H/5.4);if(W>H)w=Math.min((W-8)/7.3,H/6.2);
+ const two=duo();
+ const w=Math.min((W-8)/7.3,H/((W>H?6.2:5.4)+(two?1.55:0)));
  const gap=Math.min((W-8-7*w)/6,w*.35);
  Object.assign(L,{W,H,w,h:w*1.52,pitch:w+gap,x0:(W-7*w-6*gap)/2,y0:4});
- L.ty=L.y0+L.h+Math.max(24,w*.42);
+ L.y2=L.y0+L.h+6; // second row of shared piles
+ L.ty=(two?L.y2:L.y0)+L.h+Math.max(24,w*.42);
  board.style.setProperty('--w',w+'px');board.style.setProperty('--h',L.h+'px')}
 const X=i=>L.x0+i*L.pitch;
 function ys(i){ // top of each card in a column, squeezed if the column would run off the screen
@@ -206,40 +237,44 @@ function put(e,x,y,z){const t=`translate(${x}px,${y}px)`;
  e.style.transform=t}
 function render(){
  const chosen=new Set(cardsOf(sel));
- const show=(c,x,y,z,up)=>{const e=els[c];e.className='card'+(up?'':' down')+(red(c)?' red':'')+(rank(c)===9?' ten':'')+(chosen.has(c)?' sel':'')+(can.has(c)?' can':'');
+ const show=(c,x,y,z,up,set=els)=>{const e=set[c];e.className='card'+(up?'':' down')+(red(c)?' red':'')+(rank(c)===9?' ten':'')+(chosen.has(c)?' sel':'')+(can.has(c)?' can':'');
   e.setAttribute('aria-label',up?`${RANK[rank(c)]} of ${SUIT[suit(c)]}`:'Face-down card');put(e,x,y,z)};
- slots.forEach((e,i)=>e.style.transform=i<4?`translate(${X(i)}px,${L.y0}px)`:i===4?`translate(${X(6)}px,${L.y0}px)`:`translate(${X(i-5)}px,${L.ty}px)`);
+ slots.forEach((e,i)=>e.style.transform=i<4?`translate(${X(i)}px,${L.y0}px)`:i===4?`translate(${X(6)}px,${L.y0}px)`:i<12?`translate(${X(i-5)}px,${L.ty}px)`:`translate(${X(i-12)}px,${L.y2}px)`);
+ const two=duo();slots.forEach((e,i)=>e.hidden=i>11&&!two);
  S.found.forEach((f,i)=>f.forEach((c,j)=>show(c,X(i),L.y0,j+1,true)));
+ if(two&&!els2.length)for(let c=0;c<52;c++)els2.push(face(c));
+ els2.forEach((e,c)=>{e.hidden=!two;if(two&&!D.F.some(f=>f.s===suit(c)&&f.o[rank(c)]===1-D.me)){e.className='card';e.style.visibility='hidden';put(e,X(4),-2*L.h,1)}else e.style.visibility=''});
+ if(two)D.F.forEach((f,i)=>f.o.forEach((o,j)=>show(f.s*13+j,X(i%4),i<4?L.y0:L.y2,j+1,true,o===D.me?els:els2)));
  S.stock.forEach((c,j)=>show(c,X(6),L.y0+Math.min(3,(S.stock.length-1-j)/6|0),j+1,false));
  S.waste.forEach((c,j)=>show(c,X(5)-Math.min(S.waste.length-1-j,Math.max(0,S.fan-1))*L.pitch*.5,L.y0,j+1,true));
  S.tab.forEach((t,i)=>{const y=ys(i);t.forEach((c,j)=>show(c,X(i),y[j],j+1,j>=S.down[i]))});
  const again=S.waste.length&&canRecycle();
  slots[4].innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="${again?'M19 12a7 7 0 1 1-2-5M17 2v5h-5':'M5 5l14 14M19 5L5 19'}"/></svg>`;
- passEl.textContent=opt.passes?`Pass ${S.pass} of ${opt.passes}`:`Pass ${S.pass}`;
+ passEl.textContent=passes()?`Pass ${S.pass} of ${passes()}`:`Pass ${S.pass}`;
  passEl.style.top=L.ty-22+'px';passEl.style.right=L.x0+'px';
  $('score').textContent='Score: '+money(result()+(opt.keep?opt.bank:0));
  $('moves').textContent='Moves: '+S.moves;$('time').textContent='Time: '+clock();
- $('undo').disabled=!S.hist.length||S.over||ready()}
+ $('undo').disabled=!S.hist.length||S.over||ready();panel()}
 
 /* ---------- touch: tap a card, tap where it goes (or drag) ---------- */
 function hit(x,y){
  const i=Math.max(0,Math.min(6,Math.floor((x-L.x0+(L.pitch-L.w)/2)/L.pitch)));
- if(y<L.ty-12){if(i<4)return{p:'f',i};if(i===6)return{p:'s'};return{p:'w'}}
+ if(y<L.ty-12){if(duo()&&y>L.y2-3)return i<4?{p:'f',i:i+4}:{p:'x'};if(i<4)return{p:'f',i};if(i===6)return{p:'s'};return{p:'w'}}
  const y0=ys(i);let k=y0.length-1;while(k>0&&y<y0[k])k--;
  return{p:'t',i,k:Math.max(0,k)}}
 const same=(a,b)=>a&&b&&a.p===b.p&&a.i===b.i&&a.k===b.k;
 function tap(t){
- if(S.over||ready())return;
+ if(S.over||busy()||(ready()&&!duo()))return;
  if(t.p==='s')return draw();
  if(sel&&move(sel,t))return;
  sel=same(sel,t)||!cardsOf(t).length?null:t;render()}
 let drag=null;
-board.addEventListener('pointerdown',e=>{if(drag||e.button||ready())return;clearCheck();const r=board.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+board.addEventListener('pointerdown',e=>{if(drag||e.button||busy()||(ready()&&!duo()))return;clearCheck();const r=board.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
  drag={id:e.pointerId,x,y,t:hit(x,y),on:false};try{board.setPointerCapture(e.pointerId)}catch{}});
 board.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const r=board.getBoundingClientRect(),dx=e.clientX-r.left-drag.x,dy=e.clientY-r.top-drag.y;
  if(!drag.on){if(Math.hypot(dx,dy)<10)return;const cs=drag.t.p==='s'||S.over?[]:cardsOf(drag.t);if(!cs.length)return;
   sel=null;render();drag.on=true;drag.cs=cs.map(c=>{const m=els[c]._t.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number);els[c].classList.add('drag');return[els[c],m[0],m[1]]})}
- drag.cs.forEach(([el,x,y],j)=>{clearTimeout(el._z);el.style.zIndex=300+j;el._t='';el.style.transform=`translate(${x+dx}px,${y+dy}px)`});drag.dx=dx;drag.dy=dy});
+ drag.cs.forEach(([el,x,y],j)=>{clearTimeout(el._z);el.style.zIndex=300+j;el._t='';el.classList.add('drag');el.style.transform=`translate(${x+dx}px,${y+dy}px)`});drag.dx=dx;drag.dy=dy});
 board.addEventListener('pointerup',e=>{if(!drag||e.pointerId!==drag.id)return;const g=drag;drag=null;
  if(!g.on)return tap(g.t);
  const cx=g.cs[0][1]+g.dx+L.w/2,cy=g.cs[0][2]+g.dy+L.h/2;
@@ -253,13 +288,17 @@ none are left, wins. If every possibility is used up without one, the game reall
 the face-down cards are. Cards are letters, so a position is a few short strings. */
 const ch=c=>String.fromCharCode(65+c), id=(s,i)=>s.charCodeAt(i)-65, str=a=>a.map(ch).join('');
 function solver(useFound){
- const dn=S.down.map(d=>d>0),hidden=dn.some(Boolean),limit=opt.passes;
- const f0=[0,0,0,0];S.found.forEach(f=>{if(f.length)f0[suit(f[0])]=f.length});
+ const dn=S.down.map(d=>d>0),hidden=dn.some(Boolean),limit=passes(),two=duo();
+ // f: how many cards are on each pile, by suit. With two players there are two piles per suit, and the goal is any card to the middle or any card turned over.
+ const np=two?2:1,f0=Array(4*np).fill(0);
+ if(two){const at=[0,0,0,0];D.F.forEach(f=>{if(f.o.length)f0[f.s*2+at[f.s]++]=f.o.length})}
+ else S.found.forEach(f=>{if(f.length)f0[suit(f[0])]=f.length});
+ const spot=(f,c)=>{for(let j=0;j<np;j++)if(f[suit(c)*np+j]===rank(c))return suit(c)*np+j;return -1};
  const key=q=>q.f.join()+'|'+q.t.filter((_,i)=>dn[i]).join()+'|'+q.t.filter((_,i)=>!dn[i]).sort().join()+'|'+q.w+'/'+q.s+(limit?q.p:'');
  const first={f:f0,t:S.tab.map((t,i)=>str(t.slice(S.down[i]))),w:str(S.waste),s:str(S.stock),p:S.pass,from:null,m:null};
- const seen=new Set([key(first)]),todo=[first];let at=0;
+ const bfs=hidden||two,seen=new Set([key(first)]),todo=[first];let at=0;
  const fits=(c,t)=>t?red(id(t,t.length-1))!==red(c)&&rank(id(t,t.length-1))===rank(c)+1:rank(c)===12;
- const won=q=>!hidden&&!q.w&&!q.s; // everything face up and the stock used: always finishes
+ const won=q=>!two&&!hidden&&!q.w&&!q.s; // everything face up and the stock used: always finishes
  const path=q=>{const a=[];for(;q.from;q=q.from)a.unshift(q.m);return a};
  // every card the stock can offer without playing anything else
  const offers=q=>{const out=[],got=new Set();let{w,s,p}=q,turns=0,draws=0;
@@ -269,13 +308,13 @@ function solver(useFound){
    draws++}};
  if(won(first))return()=>({free:true,path:[]});
  return ms=>{const end=performance.now()+ms;
-  while(hidden?at<todo.length:todo.length){if(performance.now()>end)return null;
+  while(bfs?at<todo.length:todo.length){if(performance.now()>end)return null;
    if(seen.size>1500000)return{unsure:true};
-   const q=hidden?todo[at]:todo.pop(),next=[];let goal=null;if(hidden)todo[at++]=null;
+   const q=bfs?todo[at]:todo.pop(),next=[];let goal=null;if(bfs)todo[at++]=null;
    const add=(o,m,flip)=>{const n={f:q.f,t:q.t,w:q.w,s:q.s,p:q.p,...o,from:q,m};if(flip||won(n)){goal=goal||n;return}
     const k=key(n);if(!seen.has(k)){seen.add(k);next.push(n)}};
    const setT=(o)=>{const t=q.t.slice();for(const i in o)t[i]=o[i];return t};
-   const up=(c)=>{const f=q.f.slice();f[suit(c)]++;return f};
+   const up=(c)=>{const f=q.f.slice();f[spot(f,c)]++;return f};
    if(useFound)for(let u=0;u<4;u++)if(q.f[u]){const c=u*13+q.f[u]-1,f=q.f.slice();f[u]--;
     q.t.forEach((t,j)=>{if(fits(c,t))add({f,t:setT({[j]:t+ch(c)})},{f:u,j})})}
    q.t.forEach((t,i)=>{for(let k=0;k<t.length;k++){const c=id(t,k),flip=k===0&&dn[i];let empty=false;
@@ -283,8 +322,8 @@ function solver(useFound){
      add({t:setT({[i]:t.slice(0,k),[j]:x+t.slice(k)})},{i,k,j},flip)})}});
    for(const o of offers(q)){const c=id(o.w,o.w.length-1),b={w:o.w.slice(0,-1),s:o.s,p:o.p};let empty=false;
     q.t.forEach((x,j)=>{if(!fits(c,x)||(!x&&empty))return;if(!x)empty=true;add({...b,t:setT({[j]:x+ch(c)})},{draws:o.draws,j})});
-    if(q.f[suit(c)]===rank(c))add({...b,f:up(c)},{draws:o.draws,up:1})}
-   q.t.forEach((t,i)=>{if(!t)return;const c=id(t,t.length-1);if(q.f[suit(c)]===rank(c))add({t:setT({[i]:t.slice(0,-1)}),f:up(c)},{i,k:t.length-1,up:1},t.length===1&&dn[i])});
+    if(spot(q.f,c)>=0)add({...b,f:up(c)},{draws:o.draws,up:1},two)}
+   q.t.forEach((t,i)=>{if(!t)return;const c=id(t,t.length-1);if(spot(q.f,c)>=0)add({t:setT({[i]:t.slice(0,-1)}),f:up(c)},{i,k:t.length-1,up:1},two||(t.length===1&&dn[i]))});
    if(goal)return{free:true,path:path(goal)};
    for(const n of next)todo.push(n)}
   return{stuck:true}}}
@@ -299,17 +338,18 @@ function setup(path){ // the first move of the way forward, when it can be made 
  return'i'in m?S.tab[m.i][S.down[m.i]+m.k]:S.waste.at(-1)}
 function clearCheck(){checking++;msgEl.textContent='';if(can.size){can=new Set();render()}}
 function check(){
- clearCheck();if(S.over||ready())return;sel=null;
+ clearCheck();if(S.over||busy()||(ready()&&!duo()))return;sel=null;
  const me=checking,now=movable();let back=false,run=solver(false),t0=performance.now();
  can=new Set(now);render();msgEl.textContent='Checking…';
  const n=now.length,cards=k=>k===1?'1 card':k+' cards';
  const turn=()=>{if(me!==checking)return;
   const a=performance.now()-t0>8000?{unsure:true}:run(25);
   if(!a)return setTimeout(turn);
-  if(a.stuck&&!back){back=true;run=solver(true);return setTimeout(turn)}
+  if(a.stuck&&!back&&!duo()){back=true;run=solver(true);return setTimeout(turn)}
   if(a.stuck){msgEl.textContent='';
    $('stext').textContent=(S.down.some(d=>d)?'No moves from here can turn over another face-down card':'No moves from here can finish the game')+', even going through the stock'+(back&&S.found.some(f=>f.length)?' or bringing cards back from the foundation.':'.')+(n?` You can still play ${cards(n)} (outlined in blue), but that won\'t get you unstuck.`:'');
-   $('sundo').disabled=!S.hist.length;$('dStuck').showModal();return}
+   if(duo())$('stext').textContent='Right now you can\'t turn over a card or get one to the middle, even going through the stock.'+(n?` You can still play ${cards(n)} (outlined in blue), but that won\'t get you unstuck.`:'')+` That can change when ${D.opp} plays. If you tap "I'm stuck" and ${D.opp} does too, the game ends.`;
+   $('snew').textContent=duo()?"I'm stuck":'Deal new game';$('sundo').disabled=!S.hist.length;$('dStuck').showModal();return}
   if(a.unsure){msgEl.textContent=(n?`${cards(n)} can play (outlined in blue).`:'Nothing useful on the table right now.')+" Too many possibilities to say for sure if you're stuck.";return}
   const c=setup(a.path),extra=c!==null&&!now.includes(c)&&(S.down.some(d=>d)||!n);
   if(extra){can.add(c);render()}
@@ -321,8 +361,8 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('di
 $('undo').onclick=()=>{clearCheck();undo()};
 $('check').onclick=check;
 $('sundo').onclick=()=>{$('dStuck').close();undo()};
-$('snew').onclick=()=>{$('dStuck').close();newGame()};
-$('new').onclick=()=>{clearCheck();S.moves&&!S.over?$('dNew').showModal():newGame()};
+$('snew').onclick=()=>{$('dStuck').close();duo()?stuck(true):newGame()};
+$('new').onclick=()=>{clearCheck();if(duo())return stuck();S.moves&&!S.over?$('dNew').showModal():newGame()};
 $('deal').onclick=()=>{$('dNew').close();newGame()};
 $('again').onclick=()=>{$('dWin').close();newGame()};
 $('replay').onclick=()=>{$('dNew').close();Object.assign(S,JSON.parse(S.start),{time:0,hist:[],over:false,counted:false});sel=null;save();render()};
@@ -332,19 +372,139 @@ function showSet(){
  $('passes').value=opt.passes;$('keep').checked=opt.keep;
  $('stats').textContent=`Played ${opt.played}, won ${opt.won}.`+(opt.keep?` Money from earlier games: ${money(opt.bank)}.`:'')}
 const change=o=>{Object.assign(opt,o);save();showSet();render()};
-$('set').onclick=()=>{showSet();$('dSet').showModal()};
+$('set').onclick=()=>{if(duo())return $('dLeave').showModal();showSet();$('dSet').showModal()};
 $('riffles').oninput=e=>change({riffles:+e.target.value});
 $('r7').onclick=()=>change({riffles:7});$('r12').onclick=()=>change({riffles:12});
 $('passes').onchange=e=>change({passes:+e.target.value});
 $('keep').onchange=e=>change({keep:e.target.checked});
 $('reset').onclick=()=>change({bank:0,played:0,won:0});
-setInterval(()=>{if(!S||document.hidden||!S.moves||S.over||document.querySelector('dialog[open]'))return;S.time++;$('time').textContent='Time: '+clock();if(S.time%5===0)save()},1000);
+setInterval(()=>{if(!S||S.over||(!duo()&&(document.hidden||!S.moves||document.querySelector('dialog[open]'))))return;S.time++;$('time').textContent='Time: '+clock();if(S.time%5===0)save()},1000);
+
+/* ---------- Two players ----------
+Both phones run their own table. The phone that started the game (the host) keeps the one true copy of the 8 shared
+piles. The other phone asks to play a card there and waits a moment for the answer, so two people can never land on
+the same spot. Each message carries everything that matters, so after a dropped connection the phones simply send again.
+D = {code, host, me: 0 host / 1 guest, tok, key, guest, g: game number, F: piles {s: suit, o: who played each card},
+ done/want: "I'm stuck" / "play again" per player, pend: guest's card waiting for an answer, ack/ok: host's last answer} */
+const PRE='vegas-solitaire-cb-',ABC='ABCDEFGHJKMNPQRSTUVWXYZ',NET=1;
+let net=null,wake=null,toastT=0;
+const word=n=>Array.from({length:n},()=>ABC[rnd(ABC.length)]).join('');
+const live=()=>!!net?.conn?.open&&Date.now()-net.seen<7000;
+const busy=()=>duo()&&(!!D.pend||D.over);
+const total=()=>D.F.reduce((n,f)=>n+f.o.length,0);
+const played=p=>D.F.reduce((n,f)=>n+f.o.filter(o=>o===p).length,0);
+const clean=()=>Array.from({length:8},()=>({s:-1,o:[]}));
+const fitsPile=(c,i)=>{const f=D.F[i];return!!f&&(f.o.length?f.s===suit(c)&&f.o.length===rank(c):rank(c)===0)};
+const pileFor=(c,i)=>fitsPile(c,i)?i:D.F.findIndex((_,j)=>fitsPile(c,j)); // the pile asked for, or another that takes the card
+const lay=(c,i,p)=>{D.F[i].s=suit(c);D.F[i].o.push(p)};
+function toast(t){msgEl.textContent=t;const me=checking;clearTimeout(toastT);toastT=setTimeout(()=>{if(me===checking&&msgEl.textContent===t)msgEl.textContent=''},2500)}
+function play(s,d){ // a card to the shared middle
+ if(!live()){sel=null;render();toast(`Not connected to ${D.opp}. Trying again…`);return true}
+ const c=cardsOf(s)[0],i=pileFor(c,d.i);
+ if(D.host){lay(c,i,0);landed(s);judge()}
+ else{D.pend={id:++D.pid,c,i,s};sel=null}
+ save();send();ui();finish();return true}
+function landed(s){step();take(s);S.hist=[];sel=null} // a card in the middle can't be undone
+function judge(){ // host only
+ if(!D.over&&(played(0)===52||played(1)===52||(D.done[0]===total()&&D.done[1]===total())))D.over=true;
+ if(D.over&&D.want[0]===D.g&&D.want[1]===D.g)deal2(D.g+1)}
+function deal2(g){
+ if(!duo())save(); // the solo game stays as it is
+ Object.assign(D,{g,F:clean(),done:[-1,-1],want:[0,0],over:false,pend:null});
+ let d=[...Array(52).keys()];for(let i=0;i<Math.max(12,opt.riffles);i++)d=riffle(d);
+ clearCheck();drag=null;S=fresh(d);sel=null;document.querySelectorAll('dialog[open]').forEach(x=>x.close());layout();awake();toast('Go!')}
+function stuck(on){if(D.over)return;D.done[D.me]=on||D.done[D.me]!==total()?total():-1;
+ if(D.done[D.me]>=0)toast(`Marked as stuck. The game ends if ${D.opp} is stuck too. Any move takes it back.`);
+ if(D.host)judge();save();send();ui()}
+const out=()=>D.host?{v:NET,g:D.g,F:D.F,ack:D.ack,ok:D.ok,done:D.done,want:D.want,over:D.over,passes:D.passes,name:opt.name}
+ :{v:NET,k:D.key,g:D.g,done:D.done[1],want:D.want[1],play:D.pend&&{id:D.pend.id,c:D.pend.c,i:D.pend.i},name:opt.name};
+const post=(c,m)=>{try{if(c?.open)c.send(m)}catch{}};
+const send=()=>{if(D)post(net?.conn,out())};
+const int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b, named=n=>typeof n==='string'&&n.trim().slice(0,10)||'Partner';
+function hostGet(n,c,m){
+ if(typeof m.k!=='string'||m.k.length>40)return;
+ if(D.guest&&m.k!==D.guest){post(c,{full:1});setTimeout(()=>c.close(),500);return}
+ const first=!D.guest,joined=n.conn!==c;D.guest=m.k;n.seen=Date.now();
+ if(joined){try{n.conn?.close()}catch{}n.conn=c}
+ D.opp=named(m.name);if(m.bye)return partnerLeft();
+ const was=JSON.stringify(out());
+ if(first)deal2(1);
+ else if(m.g===D.g){
+  if(int(m.done,-1,104))D.done[1]=m.done;if(int(m.want,0,1e6))D.want[1]=m.want;
+  const p=m.play;if(p&&int(p.id,D.ack+1,1e9)&&int(p.c,0,51)&&int(p.i,0,7)){
+   const i=D.over||D.F.some(f=>f.s===suit(p.c)&&f.o[rank(p.c)]===1)?-1:pileFor(p.c,p.i);
+   D.ack=p.id;D.ok=i>=0;if(D.ok)lay(p.c,i,1)}
+  judge()}
+ if(joined||m.g!==D.g||was!==JSON.stringify(out())){save();send();ui();finish()}else panel()}
+const okPiles=F=>Array.isArray(F)&&F.length===8&&F.every(f=>f&&Array.isArray(f.o)&&f.o.length<=13&&f.o.every(o=>o===0||o===1)&&(f.o.length?int(f.s,0,3):true));
+function guestGet(m){
+ if(m.full)return stop('That game already has two players.');
+ net.seen=Date.now();D.opp=named(m.name);if(m.bye)return partnerLeft();
+ if(!int(m.g,1,1e6)||!okPiles(m.F)||!Array.isArray(m.done)||!Array.isArray(m.want)||!int(m.passes,0,99))return;
+ const was=JSON.stringify([D.F,D.over,D.done[0],D.want[0],D.pend,D.g]);
+ D.passes=m.passes;if(m.g!==D.g)deal2(m.g);
+ D.F=m.F.map(f=>({s:f.o.length?f.s:-1,o:f.o}));D.over=!!m.over;D.done[0]=m.done[0];D.want[0]=m.want[0];
+ const p=D.pend;if(p&&m.ack>=p.id){D.pend=null;if(m.ok)landed(p.s);else if(!D.over)toast(`${D.opp} got there first`)}
+ if(was!==JSON.stringify([D.F,D.over,D.done[0],D.want[0],D.pend,D.g])){save();ui();finish()}else panel()}
+function shut(){const n=net;net=null;if(n)try{n.peer.destroy()}catch{}}
+function connect(){
+ shut();if(!D)return;const n=net={conn:null,seen:0,t:Date.now()};
+ const p=n.peer=new Peer(D.host?PRE+D.code:undefined,{token:D.tok}),mine=()=>net===n&&!!D;
+ const wire=c=>{c.on('data',m=>{if(!mine()||!m||typeof m!=='object')return;
+   if(!m.full&&m.v!==NET)return!D.g&&Number.isInteger(m.v)&&stop('The two phones have different versions of the game. Open the game twice on both, then try again.');
+   D.host?hostGet(n,c,m):c===n.conn&&guestGet(m)});
+  c.on('open',()=>{if(mine()&&!D.host)send()});c.on('close',()=>{if(mine()&&n.conn===c)panel()})};
+ p.on('open',()=>{if(!mine())return;if(D.host){n.up=true;ui()}else wire(n.conn=p.connect(PRE+D.code,{reliable:true,serialization:'json'}))});
+ p.on('connection',c=>{if(mine()&&D.host)wire(c)});
+ p.on('error',e=>{if(!mine())return;n.err=e.type;if(e.type==='unavailable-id'&&!D.guest)D.code=word(5);ui()})}
+setInterval(()=>{if(!D)return;if(net?.conn?.open)send();
+ if(!live()){const age=Date.now()-(net?.t||0),p=net?.peer;if(!net||age>(D.host?(p.destroyed||p.disconnected?3000:30000):8000))connect()}
+ panel()},2000);
+async function awake(){try{if(duo()&&!document.hidden)wake=await navigator.wakeLock?.request('screen')}catch{}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden||!D)return;awake();send();
+ const t=Date.now();setTimeout(()=>{if(D&&(net?.seen||0)<t&&(net?.t||0)<t)connect()},D.g?2500:0)}); // back from sleep: the old connection is usually dead
+function open2(host,code){D={code,host,me:host?0:1,tok:word(20),key:word(20),guest:null,g:0,F:clean(),done:[-1,-1],want:[0,0],over:false,pend:null,pid:0,ack:0,ok:false,passes:opt.passes,opp:'Partner'};connect();ui()}
+function solo(){const was=duo();D=null;shut();try{localStorage.removeItem('vs-duo')}catch{}wake?.release?.().catch(()=>{});wake=null;
+ document.querySelectorAll('dialog[open]').forEach(x=>x.close());if(was){clearCheck();drag=null;sel=null;S=load('vs-game',null);if(S){layout();render()}else{layout();newGame()}}else ui()}
+function leave(){const n=net;post(n?.conn,{...out(),bye:1});net=null;setTimeout(()=>{try{n?.peer.destroy()}catch{}},600);solo()}
+function partnerLeft(){const n=D.opp,a=played(D.me),b=played(1-D.me);solo();toast(`${n} left. You had ${a}, ${n} had ${b}.`)}
+function stop(t){solo();$('dDuo').showModal();ui(t)}
+function panel(){ // the names, scores and connection, and the buttons at the bottom
+ const two=duo();duoP.hidden=!two;$('duo').hidden=two||!window.Peer;
+ $('new').textContent=two?(D.done[D.me]===total()?'Not stuck':"I'm stuck"):'New game';$('set').textContent=two?'Leave':'Settings';if(!two)return;
+ Object.assign(duoP.style,{left:X(4)+'px',top:L.y2+'px',width:X(6)+L.w-X(4)+'px',height:L.h+'px'});
+ const t=!live()?`Reconnecting to ${D.opp}…`:D.done[1-D.me]===total()?`${D.opp} is stuck`:`${D.opp} is playing`;
+ if(duoP.textContent!==t)duoP.textContent=t;
+ $('score').textContent=`You: ${played(D.me)}`;$('time').textContent=`${D.opp}: ${played(1-D.me)}`;$('moves').textContent=clock()}
+function ui(t){ // dialogs, then the board
+ const lobby=!D;$('lobby').hidden=!lobby;$('lerr').textContent=t||'';$('lerr').hidden=!t;$('wait').hidden=lobby;
+ if(D&&!D.g){$('wt').textContent=D.host?'Your game code':'Joining…';$('bigcode').textContent=D.host&&!net?.up?'…':D.code;
+  $('wp').textContent=net?.err==='peer-unavailable'?'No game with that code yet. Check the code, and keep the other phone on its code screen. Still trying…'
+   :net?.err&&net.err!=='unavailable-id'?'Can\'t reach the matchmaking service. Check the internet connection. Still trying…'
+   :D.host?'On the other phone, tap 2 Players, type this code and tap Join game. Keep this screen open.':'Looking for the other phone…';
+  if(!$('dDuo').open)$('dDuo').showModal()}
+ const e=$('dEnd');
+ if(duo()&&D.over){const a=played(D.me),b=played(1-D.me);
+  $('et').textContent=a===b?"It's a tie!":a>b?'You won!':`${D.opp} won!`;
+  $('ep').textContent=`You played ${a} to the middle, ${D.opp} played ${b}.`+(D.want[D.me]===D.g?` Waiting for ${D.opp} to tap Play again…`:D.want[1-D.me]===D.g?` ${D.opp} wants to play again.`:'');
+  $('rematch').disabled=D.want[D.me]===D.g;if(!e.open){document.querySelectorAll('dialog[open]').forEach(x=>x.close());clearCheck();e.showModal()}}
+ else if(e.open)e.close();
+ render()}
+$('duo').onclick=()=>{clearCheck();$('name').value=opt.name||'';ui();$('dDuo').showModal()};
+const nameIt=()=>{opt.name=$('name').value.trim().slice(0,10);save()};
+$('host').onclick=()=>{nameIt();open2(true,word(5))};
+$('join').onclick=()=>{const c=$('code').value.toUpperCase().replace(/[^A-Z]/g,'');if(c.length!==5)return $('code').focus();nameIt();$('code').value='';open2(false,c)};
+$('wcancel').onclick=()=>leave();$('leave').onclick=()=>leave();$('eleave').onclick=()=>leave();
+$('rematch').onclick=()=>{D.want[D.me]=D.g;if(D.host)judge();save();send();ui()};
+for(const x of['dDuo','dEnd'])$(x).addEventListener('cancel',e=>{if(D)e.preventDefault()});
 
 function start(d){
- S=d?.S||load('vs-game',null);
+ const g=window.Peer&&load('vs-duo',null);
+ if(g?.D?.g&&Date.now()-g.at<12*36e5){D=g.D;S=g.S;connect();awake()}
+ else S=d?.S||load('vs-game',null);
  layout();if(S)render();else newGame();
  new ResizeObserver(()=>{layout();render()}).observe(board);
- if(S.over)win();finish()}
+ if(duo())ui();else if(S.over)win();finish()}
 window.claude?.hot?.snapshot(()=>({S}));
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
