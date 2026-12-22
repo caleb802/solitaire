@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vegas Solitaire</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#005a00">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Solitaire">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{display:flex;flex-direction:column;height:100dvh;color:#fff;
+ font:500 16px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;
+ background:#006b00 radial-gradient(ellipse at 50% 35%,#008a00,#006800 60%,#003f00);
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+header{display:flex;justify-content:space-between;padding:10px 12px 8px;font-weight:700;font-size:min(17px,4.4vw);white-space:nowrap;
+ font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #0008}
+main{position:relative;flex:1;min-height:0;touch-action:none}
+nav{display:flex;background:#0005}
+button{font:inherit;cursor:pointer;touch-action:manipulation}
+nav button{flex:1;min-height:52px;border:0;background:none;color:#fff;font-weight:700;font-size:min(17px,4.6vw);white-space:nowrap}
+nav button:active{background:#fff3}
+nav button:disabled{opacity:.4}
+:focus-visible{outline:3px solid #ffd83b;outline-offset:-3px}
+.slot,.card{position:absolute;left:0;top:0;width:var(--w);height:var(--h);border-radius:calc(var(--w)*.07)}
+.slot{border:2px solid #7dc47d;color:#7dc47d;display:grid;place-items:center;font-weight:700;font-size:calc(var(--w)*.6)}
+.slot.t{border-color:#7dc47d55}
+.slot svg{width:55%;height:auto}
+.card{transition:transform .16s ease-out;will-change:transform;box-shadow:0 1px 3px #0007;
+ background:#fff linear-gradient(#fff,#ececec);color:#0a0a0a}
+.card.red{color:#e00012}
+.card.drag{transition:none;box-shadow:0 8px 18px #0008}
+.card.sel{box-shadow:0 0 0 3px #ffd83b,0 3px 10px #0008;background:#fffbd6}
+.card b{position:absolute;left:5%;top:calc(var(--w)*.03);font-weight:500;font-size:calc(var(--w)*.52);line-height:.92}
+.card.ten b{letter-spacing:-.09em;left:1%}
+.card .s{position:absolute;right:5%;top:calc(var(--w)*.07);width:32%;height:calc(var(--w)*.32)}
+.card.ten .s{width:29%;right:4%}
+.card .m{position:absolute;left:15%;bottom:7%;width:70%;height:calc(var(--w)*.72)}
+.card svg{fill:currentColor;display:block}
+.card.down{border:2px solid #fff;background:#1546b8;
+ background-image:repeating-linear-gradient(45deg,#fff1 0 6px,#0000 6px 12px),repeating-linear-gradient(-45deg,#0003 0 6px,#0000 6px 12px)}
+.card.down>*{display:none}
+#pass{position:absolute;right:6px;font-size:14px;font-weight:700;text-shadow:0 1px 2px #0008}
+dialog{border:0;border-radius:16px;padding:20px;width:min(92vw,400px);max-height:92dvh;overflow:auto;color:#111;background:#fff;box-shadow:0 12px 50px #000a}
+dialog::backdrop{background:#0009}
+h2{margin:0 0 12px;font-size:24px;line-height:1.15}
+dialog p{margin:8px 0 14px}
+.row{display:flex;gap:10px;margin-top:10px}
+.row button{flex:1;min-height:46px;border:0;border-radius:10px;background:#e3e8e3;color:#111;font-weight:700}
+.row .go{background:#007a00;color:#fff}
+label{display:block;font-weight:700}
+label.line{display:flex;justify-content:space-between;align-items:center;min-height:48px;border-top:1px solid #ddd;margin-top:14px}
+label.line+label.line{margin-top:0}
+input[type=range]{width:100%;height:44px;accent-color:#007a00;touch-action:pan-x}
+input[type=checkbox]{width:26px;height:26px;accent-color:#007a00}
+select{font:inherit;font-size:16px;min-height:40px;padding:0 8px;border:1px solid #999;border-radius:8px;background:#fff;color:#111}
+@media(orientation:landscape) and (max-height:520px){
+ body{display:grid;grid-template:auto 1fr/1fr 96px}
+ header{padding:6px 12px 4px}nav{grid-column:2;grid-row:1/3;flex-direction:column}main{grid-row:2}}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+nav{padding-bottom:env(safe-area-inset-bottom)}
+@media(display-mode:standalone){body{height:100vh}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="s0" viewBox="0 0 100 100"><path d="M50 3C58 22 95 40 95 64c0 13-10 21-21 21-8 0-14-4-18-10 1 11 4 17 10 22H34c6-5 9-11 10-22-4 6-10 10-18 10C15 85 5 77 5 64 5 40 42 22 50 3z"/></symbol>
+<symbol id="s1" viewBox="0 0 100 100"><path d="M50 95C20 68 4 50 4 30 4 15 15 5 28 5c10 0 18 6 22 16C54 11 62 5 72 5c13 0 24 10 24 25 0 20-16 38-46 65z"/></symbol>
+<symbol id="s2" viewBox="0 0 100 100"><circle cx="50" cy="25" r="22"/><circle cx="26" cy="60" r="22"/><circle cx="74" cy="60" r="22"/><circle cx="50" cy="50" r="12"/><path d="M45 50h10c0 24 3 38 12 47H33c9-9 12-23 12-47z"/></symbol>
+<symbol id="s3" viewBox="0 0 100 100"><path d="M50 3 92 50 50 97 8 50z"/></symbol>
+</svg>
+<header><span id="score"></span><span id="time"></span><span id="moves"></span></header>
+<main id="board"></main>
+<nav><button id="undo">Undo</button><button id="new">New game</button><button id="set">Settings</button></nav>
+
+<dialog id="dNew"><h2>Start over?</h2><p>This game will end where it is.</p>
+<div class="row"><button class="go" id="deal">Deal new game</button></div>
+<div class="row"><button id="replay">Replay this deal</button><button data-close>Keep playing</button></div></dialog>
+
+<dialog id="dSet"><h2>Settings</h2>
+<label for="riffles">Shuffle: <span id="rn"></span></label>
+<input type="range" id="riffles" min="1" max="15" step="1">
+<div id="rd"></div>
+<div class="row"><button id="r7">7 riffles</button><button id="r12">About 1% (12)</button></div>
+<p style="font-size:14px;margin-bottom:0">Applies to the next deal. The cards from your last game are gathered up and riffled, like a real deck.</p>
+<label class="line" for="passes">Times through the deck<select id="passes"><option value="3">3 (Vegas)</option><option value="0">Unlimited</option></select></label>
+<label class="line" for="keep">Carry money between games<input type="checkbox" id="keep"></label>
+<p id="stats"></p>
+<div class="row"><button id="reset">Reset money and stats</button><button class="go" data-close>Done</button></div></dialog>
+
+<dialog id="dWin"><h2>You won!</h2><p id="wtext"></p><div class="row"><button class="go" id="again">Deal new game</button></div></dialog>
+
+<script>
+const $=i=>document.getElementById(i), RANK=['A',2,3,4,5,6,7,8,9,10,'J','Q','K'], SUIT=['spades','hearts','clubs','diamonds'];
+const suit=c=>c/13|0, rank=c=>c%13, red=c=>suit(c)%2===1;
+// How far a 52-card deck is from perfectly random after 1..15 riffles (Bayer & Diaconis total variation distance, %)
+const DIST=[100,100,100,100,92.37,61.35,33.41,16.72,8.54,4.29,2.15,1.08,0.54,0.27,0.13];
+
+/* ---------- saved things ---------- */
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let opt={riffles:7,passes:3,keep:false,bank:0,played:0,won:0,...load('vs-opt',{})};
+let S,sel=null;
+const save=()=>{store('vs-game',S);store('vs-opt',opt)};
+
+/* ---------- shuffle: real riffles, using the phone's secure random numbers ---------- */
+function rnd(n){const a=new Uint32Array(1),lim=Math.floor(2**32/n)*n;do crypto.getRandomValues(a);while(a[0]>=lim);return a[0]%n}
+function riffle(d){
+ let cut=0;for(let i=0;i<d.length;i++)cut+=rnd(2);
+ const a=d.slice(0,cut),b=d.slice(cut),out=[];let i=0,j=0;
+ while(i<a.length||j<b.length)out.push(rnd(a.length-i+b.length-j)<a.length-i?a[i++]:b[j++]);
+ return out}
+const gather=()=>[...S.found.flat(),...S.tab.flat(),...S.waste,...S.stock];
+
+/* ---------- game ---------- */
+const core=()=>JSON.stringify({stock:S.stock,waste:S.waste,found:S.found,tab:S.tab,down:S.down,fan:S.fan,pass:S.pass,moves:S.moves});
+function newGame(){
+ if(S&&S.moves&&opt.keep)opt.bank+=result();
+ let d=S?gather():[...Array(52).keys()];
+ for(let i=0;i<opt.riffles;i++)d=riffle(d);
+ const tab=[[],[],[],[],[],[],[]];let n=0;
+ for(let r=0;r<7;r++)for(let c=r;c<7;c++)tab[c].push(d[n++]);
+ S={stock:d.slice(n).reverse(),waste:[],found:[[],[],[],[]],tab,down:[0,1,2,3,4,5,6],fan:0,pass:1,moves:0,time:0,over:false,counted:false,hist:[]};
+ S.start=core();sel=null;save();render()}
+const result=()=>-52+5*S.found.flat().length;
+function step(){S.hist.push(core());if(S.hist.length>300)S.hist.shift();S.moves++;if(!S.counted){S.counted=true;opt.played++}}
+function undo(){if(!S.hist.length||S.over)return;const m=S.moves;Object.assign(S,JSON.parse(S.hist.pop()));S.moves=m+1;sel=null;save();render()}
+function draw(){
+ sel=null;
+ if(S.stock.length){step();S.fan=Math.min(3,S.stock.length);for(let i=0;i<S.fan;i++)S.waste.push(S.stock.pop())}
+ else if(S.waste.length&&canRecycle()){step();S.stock=S.waste.reverse();S.waste=[];S.fan=0;S.pass++}
+ save();render()}
+const canRecycle=()=>!opt.passes||S.pass<opt.passes;
+function cardsOf(s){
+ if(!s)return[];
+ if(s.p==='w')return S.waste.slice(-1);
+ if(s.p==='f')return S.found[s.i].slice(-1);
+ return s.k>=S.down[s.i]?S.tab[s.i].slice(s.k):[]}
+function legal(s,d){
+ const cs=cardsOf(s);if(!cs.length||!d)return false;const c=cs[0];
+ if(d.p==='f'){const f=S.found[d.i];if(cs.length>1||s.p==='f')return false;
+  return f.length?suit(f[0])===suit(c)&&rank(c)===f.length:rank(c)===0}
+ if(d.p==='t'){if(s.p==='t'&&s.i===d.i)return false;const t=S.tab[d.i];
+  if(!t.length)return rank(c)===12;const e=t[t.length-1];return red(e)!==red(c)&&rank(e)===rank(c)+1}
+ return false}
+function move(s,d){
+ if(S.over||!legal(s,d))return false;
+ const cs=cardsOf(s);step();
+ if(s.p==='w'){S.waste.pop();S.fan=Math.min(S.waste.length,Math.max(1,S.fan-1))}
+ else if(s.p==='f')S.found[s.i].pop();
+ else{const t=S.tab[s.i];t.length=s.k;if(t.length&&S.down[s.i]>=t.length)S.down[s.i]=t.length-1}
+ (d.p==='f'?S.found[d.i]:S.tab[d.i]).push(...cs);
+ sel=null;
+ if(S.found.every(f=>f.length===13)){S.over=true;opt.won++;setTimeout(win,500)}
+ save();render();return true}
+function win(){$('wtext').textContent=`${money(result())} in ${clock()} with ${S.moves} moves.`;if(!$('dWin').open)$('dWin').showModal()}
+
+/* ---------- drawing ---------- */
+const board=$('board'),L={};
+const slots=[],els=[];
+for(let i=0;i<12;i++){const e=document.createElement('div');e.className='slot'+(i>4?' t':'');if(i<4)e.textContent='A';board.append(e);slots.push(e)}
+const passEl=document.createElement('div');passEl.id='pass';board.append(passEl);
+for(let c=0;c<52;c++){const e=document.createElement('div'),u=k=>`<svg class="${k}"><use href="#s${suit(c)}"/></svg>`;
+ e.innerHTML=`<b>${RANK[rank(c)]}</b>${u('s')}${u('m')}`;board.append(e);els.push(e)}
+const money=n=>(n<0?'−$':'$')+Math.abs(n);
+const clock=()=>`${S.time/60|0}:${String(S.time%60).padStart(2,'0')}`;
+function layout(){
+ const W=board.clientWidth,H=board.clientHeight;
+ let w=Math.min((W-8)/7.3,H/5.4);if(W>H)w=Math.min((W-8)/7.3,H/6.2);
+ const gap=Math.min((W-8-7*w)/6,w*.35);
+ Object.assign(L,{W,H,w,h:w*1.52,pitch:w+gap,x0:(W-7*w-6*gap)/2,y0:4});
+ L.ty=L.y0+L.h+Math.max(24,w*.42);
+ board.style.setProperty('--w',w+'px');board.style.setProperty('--h',L.h+'px')}
+const X=i=>L.x0+i*L.pitch;
+function ys(i){ // top of each card in a column, squeezed if the column would run off the screen
+ const n=S.tab[i].length,d=S.down[i],up=Math.max(0,n-1-d),room=(L.H-L.ty-L.h-6)/L.h;
+ const a=d?Math.max(.025,Math.min(.085,(room-up*.34)/d)):0,b=up?Math.min(.34,(room-d*a)/up):0;
+ return S.tab[i].map((_,j)=>L.ty+L.h*(j<=d?j*a:d*a+(j-d)*b))}
+function put(e,x,y,z){const t=`translate(${x}px,${y}px)`;
+ if(e._t!==t){e._t=t;e.style.zIndex=z+100;clearTimeout(e._z);e._z=setTimeout(()=>e.style.zIndex=z,180)}else if(!e._z||+e.style.zIndex<100)e.style.zIndex=z;
+ e.style.transform=t}
+function render(){
+ const chosen=new Set(cardsOf(sel));
+ const show=(c,x,y,z,up)=>{const e=els[c];e.className='card'+(up?'':' down')+(red(c)?' red':'')+(rank(c)===9?' ten':'')+(chosen.has(c)?' sel':'');
+  e.setAttribute('aria-label',up?`${RANK[rank(c)]} of ${SUIT[suit(c)]}`:'Face-down card');put(e,x,y,z)};
+ slots.forEach((e,i)=>e.style.transform=i<4?`translate(${X(i)}px,${L.y0}px)`:i===4?`translate(${X(6)}px,${L.y0}px)`:`translate(${X(i-5)}px,${L.ty}px)`);
+ S.found.forEach((f,i)=>f.forEach((c,j)=>show(c,X(i),L.y0,j+1,true)));
+ S.stock.forEach((c,j)=>show(c,X(6),L.y0+Math.min(3,(S.stock.length-1-j)/6|0),j+1,false));
+ S.waste.forEach((c,j)=>show(c,X(5)-Math.min(S.waste.length-1-j,Math.max(0,S.fan-1))*L.pitch*.5,L.y0,j+1,true));
+ S.tab.forEach((t,i)=>{const y=ys(i);t.forEach((c,j)=>show(c,X(i),y[j],j+1,j>=S.down[i]))});
+ const again=S.waste.length&&canRecycle();
+ slots[4].innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="${again?'M19 12a7 7 0 1 1-2-5M17 2v5h-5':'M5 5l14 14M19 5L5 19'}"/></svg>`;
+ passEl.textContent=opt.passes?`Pass ${S.pass} of ${opt.passes}`:`Pass ${S.pass}`;
+ passEl.style.top=L.ty-22+'px';passEl.style.right=L.x0+'px';
+ $('score').textContent='Score: '+money(result()+(opt.keep?opt.bank:0));
+ $('moves').textContent='Moves: '+S.moves;$('time').textContent='Time: '+clock();
+ $('undo').disabled=!S.hist.length||S.over}
+
+/* ---------- touch: tap a card, tap where it goes (or drag) ---------- */
+function hit(x,y){
+ const i=Math.max(0,Math.min(6,Math.floor((x-L.x0+(L.pitch-L.w)/2)/L.pitch)));
+ if(y<L.ty-12){if(i<4)return{p:'f',i};if(i===6)return{p:'s'};return{p:'w'}}
+ const y0=ys(i);let k=y0.length-1;while(k>0&&y<y0[k])k--;
+ return{p:'t',i,k:Math.max(0,k)}}
+const same=(a,b)=>a&&b&&a.p===b.p&&a.i===b.i&&a.k===b.k;
+function tap(t){
+ if(S.over)return;
+ if(t.p==='s')return draw();
+ if(sel&&move(sel,t))return;
+ sel=same(sel,t)||!cardsOf(t).length?null:t;render()}
+let drag=null;
+board.addEventListener('pointerdown',e=>{if(drag||e.button)return;const r=board.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+ drag={id:e.pointerId,x,y,t:hit(x,y),on:false};try{board.setPointerCapture(e.pointerId)}catch{}});
+board.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const r=board.getBoundingClientRect(),dx=e.clientX-r.left-drag.x,dy=e.clientY-r.top-drag.y;
+ if(!drag.on){if(Math.hypot(dx,dy)<10)return;const cs=drag.t.p==='s'||S.over?[]:cardsOf(drag.t);if(!cs.length)return;
+  sel=null;render();drag.on=true;drag.cs=cs.map(c=>{const m=els[c]._t.match(/-?[\d.]+(?:e-?\d+)?/g).map(Number);els[c].classList.add('drag');return[els[c],m[0],m[1]]})}
+ drag.cs.forEach(([el,x,y],j)=>{clearTimeout(el._z);el.style.zIndex=300+j;el._t='';el.style.transform=`translate(${x+dx}px,${y+dy}px)`});drag.dx=dx;drag.dy=dy});
+board.addEventListener('pointerup',e=>{if(!drag||e.pointerId!==drag.id)return;const g=drag;drag=null;
+ if(!g.on)return tap(g.t);
+ const cx=g.cs[0][1]+g.dx+L.w/2,cy=g.cs[0][2]+g.dy+L.h/2;
+ if(!move(g.t,hit(cx,cy)))render()});
+board.addEventListener('pointercancel',()=>{if(drag){drag=null;render()}});
+for(const ev of['touchmove','gesturestart','dblclick'])board.addEventListener(ev,e=>e.preventDefault(),{passive:false});
+
+/* ---------- buttons and settings ---------- */
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+$('undo').onclick=undo;
+$('new').onclick=()=>S.moves&&!S.over?$('dNew').showModal():newGame();
+$('deal').onclick=()=>{$('dNew').close();newGame()};
+$('again').onclick=()=>{$('dWin').close();newGame()};
+$('replay').onclick=()=>{$('dNew').close();Object.assign(S,JSON.parse(S.start),{time:0,hist:[],over:false,counted:false});sel=null;save();render()};
+function showSet(){
+ $('riffles').value=opt.riffles;$('rn').textContent=opt.riffles+(opt.riffles===1?' riffle':' riffles');
+ const d=DIST[opt.riffles-1];$('rd').textContent=(d<.1?'Under 0.1':d.toFixed(d<10?1:0))+'% away from perfectly random';
+ $('passes').value=opt.passes;$('keep').checked=opt.keep;
+ $('stats').textContent=`Played ${opt.played}, won ${opt.won}.`+(opt.keep?` Money from earlier games: ${money(opt.bank)}.`:'')}
+const change=o=>{Object.assign(opt,o);save();showSet();render()};
+$('set').onclick=()=>{showSet();$('dSet').showModal()};
+$('riffles').oninput=e=>change({riffles:+e.target.value});
+$('r7').onclick=()=>change({riffles:7});$('r12').onclick=()=>change({riffles:12});
+$('passes').onchange=e=>change({passes:+e.target.value});
+$('keep').onchange=e=>change({keep:e.target.checked});
+$('reset').onclick=()=>change({bank:0,played:0,won:0});
+setInterval(()=>{if(!S||document.hidden||!S.moves||S.over||document.querySelector('dialog[open]'))return;S.time++;$('time').textContent='Time: '+clock();if(S.time%5===0)save()},1000);
+
+function start(d){
+ S=d?.S||load('vs-game',null);
+ layout();if(S)render();else newGame();
+ new ResizeObserver(()=>{layout();render()}).observe(board);
+ if(S.over)win()}
+window.claude?.hot?.snapshot(()=>({S}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+navigator.storage?.persist?.();
+</script>
+</body>
+</html>
