@@ -70,6 +70,7 @@ select{font:inherit;font-size:16px;min-height:40px;padding:0 8px;border:1px soli
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 nav{padding-bottom:env(safe-area-inset-bottom)}
 @media(display-mode:standalone){body{height:100vh}}
+@media(display-mode:standalone) and (orientation:portrait){header{padding-top:24px}}
 </style>
 </head>
 <body>
@@ -248,7 +249,7 @@ function solver(useFound){
  const f0=[0,0,0,0];S.found.forEach(f=>{if(f.length)f0[suit(f[0])]=f.length});
  const key=q=>q.f.join()+'|'+q.t.filter((_,i)=>dn[i]).join()+'|'+q.t.filter((_,i)=>!dn[i]).sort().join()+'|'+q.w+'/'+q.s+(limit?q.p:'');
  const first={f:f0,t:S.tab.map((t,i)=>str(t.slice(S.down[i]))),w:str(S.waste),s:str(S.stock),p:S.pass,from:null,m:null};
- const seen=new Set([key(first)]),todo=[first];
+ const seen=new Set([key(first)]),todo=[first];let at=0;
  const fits=(c,t)=>t?red(id(t,t.length-1))!==red(c)&&rank(id(t,t.length-1))===rank(c)+1:rank(c)===12;
  const won=q=>!hidden&&!q.w&&!q.s; // everything face up and the stock used: always finishes
  const path=q=>{const a=[];for(;q.from;q=q.from)a.unshift(q.m);return a};
@@ -260,9 +261,9 @@ function solver(useFound){
    draws++}};
  if(won(first))return()=>({free:true,path:[]});
  return ms=>{const end=performance.now()+ms;
-  while(todo.length){if(performance.now()>end)return null;
+  while(hidden?at<todo.length:todo.length){if(performance.now()>end)return null;
    if(seen.size>1500000)return{unsure:true};
-   const q=todo.pop(),next=[];let goal=null;
+   const q=hidden?todo[at]:todo.pop(),next=[];let goal=null;if(hidden)todo[at++]=null;
    const add=(o,m,flip)=>{const n={f:q.f,t:q.t,w:q.w,s:q.s,p:q.p,...o,from:q,m};if(flip||won(n)){goal=goal||n;return}
     const k=key(n);if(!seen.has(k)){seen.add(k);next.push(n)}};
    const setT=(o)=>{const t=q.t.slice();for(const i in o)t[i]=o[i];return t};
@@ -279,26 +280,32 @@ function solver(useFound){
    if(goal)return{free:true,path:path(goal)};
    for(const n of next)todo.push(n)}
   return{stuck:true}}}
-function movable(){ // cards that can move this second, leaving out pointless king shuffles and foundation take-backs
- const out=[],go=(s,c)=>{for(let i=0;i<7;i++)if((i<4&&legal(s,{p:'f',i}))||(legal(s,{p:'t',i})&&!(s.p==='t'&&s.k===0&&!S.tab[i].length)))return out.push(c)};
- if(S.waste.length)go({p:'w'},S.waste.at(-1));
- S.tab.forEach((t,i)=>{for(let k=S.down[i];k<t.length;k++)go({p:'t',i,k},t[k])});
+function movable(){ // cards whose move gets somewhere by itself: to the foundation, off the waste, or a whole face-up pile (turns a card over or empties a column)
+ const out=[],go=(s,c,whole)=>{for(let i=0;i<7;i++)if((i<4&&legal(s,{p:'f',i}))||(whole&&legal(s,{p:'t',i})&&!(s.p==='t'&&s.k===0&&!S.tab[i].length)))return out.push(c)};
+ if(S.waste.length)go({p:'w'},S.waste.at(-1),true);
+ S.tab.forEach((t,i)=>{for(let k=S.down[i];k<t.length;k++)go({p:'t',i,k},t[k],k===S.down[i])});
  return out}
+function setup(path){ // the first move of the way forward, when it can be made now and isn't already outlined
+ const m=path[0];if(!m||m.draws)return null;
+ if('f'in m)return S.found.find(f=>f.length&&suit(f[0])===m.f).at(-1);
+ return'i'in m?S.tab[m.i][S.down[m.i]+m.k]:S.waste.at(-1)}
 function clearCheck(){checking++;msgEl.textContent='';if(can.size){can=new Set();render()}}
 function check(){
  clearCheck();if(S.over)return;sel=null;
  const me=checking,now=movable();let back=false,run=solver(false),t0=performance.now();
  can=new Set(now);render();msgEl.textContent='Checking…';
- const n=now.length,here=n?`${n} card${n>1?'s':''} can move right now (outlined in blue).`:'';
+ const n=now.length,cards=k=>k===1?'1 card':k+' cards';
  const turn=()=>{if(me!==checking)return;
   const a=performance.now()-t0>8000?{unsure:true}:run(25);
   if(!a)return setTimeout(turn);
   if(a.stuck&&!back){back=true;run=solver(true);return setTimeout(turn)}
   if(a.stuck){msgEl.textContent='';
-   $('stext').textContent=(S.down.some(d=>d)?'No moves from here can turn over another face-down card':'No moves from here can finish the game')+', even going through the stock'+(back&&S.found.some(f=>f.length)?' or bringing cards back from the foundation.':'.')+(n?` ${n===1?'One card':n+' cards'} can still move (outlined in blue), but that won\'t get you unstuck.`:'');
-   $('sundo').disabled=!S.hist.length;$('dStuck').showModal()}
-  else if(a.unsure)msgEl.textContent=here?`${here} Too many possibilities to say for sure if you're stuck.`:"Nothing plays right now. Too many possibilities to say for sure if you're stuck.";
-  else msgEl.textContent='Not stuck. '+(back?'The way forward needs a card brought back from the foundation.':here||'Nothing plays right now, so keep drawing from the stock.')};
+   $('stext').textContent=(S.down.some(d=>d)?'No moves from here can turn over another face-down card':'No moves from here can finish the game')+', even going through the stock'+(back&&S.found.some(f=>f.length)?' or bringing cards back from the foundation.':'.')+(n?` You can still play ${cards(n)} (outlined in blue), but that won\'t get you unstuck.`:'');
+   $('sundo').disabled=!S.hist.length;$('dStuck').showModal();return}
+  if(a.unsure){msgEl.textContent=(n?`${cards(n)} can play (outlined in blue).`:'Nothing useful on the table right now.')+" Too many possibilities to say for sure if you're stuck.";return}
+  const c=setup(a.path),extra=c!==null&&!now.includes(c)&&(S.down.some(d=>d)||!n);
+  if(extra){can.add(c);render()}
+  msgEl.textContent='Not stuck. '+(extra?(n?`${cards(n+1)} can play (outlined in blue).`:'The outlined card is a setup move: it leads to something a few moves later.'):n?`${cards(n)} can play (outlined in blue).`:'Nothing useful on the table right now, so keep drawing from the stock.')};
  setTimeout(turn)}
 
 /* ---------- buttons and settings ---------- */
