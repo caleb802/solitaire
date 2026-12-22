@@ -140,7 +140,7 @@ function newGame(){
  S.start=core();sel=null;save();render()}
 const result=()=>-52+5*S.found.flat().length;
 function step(){S.hist.push(core());if(S.hist.length>300)S.hist.shift();S.moves++;if(!S.counted){S.counted=true;opt.played++}}
-function undo(){if(!S.hist.length||S.over)return;const m=S.moves;Object.assign(S,JSON.parse(S.hist.pop()));S.moves=m+1;sel=null;save();render()}
+function undo(){if(!S.hist.length||S.over||ready())return;const m=S.moves;Object.assign(S,JSON.parse(S.hist.pop()));S.moves=m+1;sel=null;save();render()}
 function draw(){
  sel=null;
  if(S.stock.length){step();S.fan=Math.min(3,S.stock.length);for(let i=0;i<S.fan;i++)S.waste.push(S.stock.pop())}
@@ -168,7 +168,15 @@ function move(s,d){
  (d.p==='f'?S.found[d.i]:S.tab[d.i]).push(...cs);
  sel=null;
  if(S.found.every(f=>f.length===13)){S.over=true;opt.won++;setTimeout(win,500)}
- save();render();return true}
+ save();render();finish();return true}
+/* Auto-finish: only once every card is face up and the stock and waste are empty, when the win is certain */
+const ready=()=>!S.over&&!S.stock.length&&!S.waste.length&&S.down.every(d=>!d);
+let fin=0;
+function finish(){clearTimeout(fin);if(ready())fin=setTimeout(()=>{
+ if(!ready())return;if(document.querySelector('dialog[open]'))return finish();
+ let best=null; // lowest card first
+ S.tab.forEach((t,i)=>{if(t.length)for(let f=0;f<4;f++){const a={p:'t',i,k:t.length-1},b={p:'f',i:f};if(legal(a,b)&&(!best||rank(t.at(-1))<best.r))best={a,b,r:rank(t.at(-1))}}});
+ if(best)move(best.a,best.b)},130)}
 function win(){$('wtext').textContent=`${money(result())} in ${clock()} with ${S.moves} moves.`;if(!$('dWin').open)$('dWin').showModal()}
 
 /* ---------- drawing ---------- */
@@ -211,7 +219,7 @@ function render(){
  passEl.style.top=L.ty-22+'px';passEl.style.right=L.x0+'px';
  $('score').textContent='Score: '+money(result()+(opt.keep?opt.bank:0));
  $('moves').textContent='Moves: '+S.moves;$('time').textContent='Time: '+clock();
- $('undo').disabled=!S.hist.length||S.over}
+ $('undo').disabled=!S.hist.length||S.over||ready()}
 
 /* ---------- touch: tap a card, tap where it goes (or drag) ---------- */
 function hit(x,y){
@@ -221,12 +229,12 @@ function hit(x,y){
  return{p:'t',i,k:Math.max(0,k)}}
 const same=(a,b)=>a&&b&&a.p===b.p&&a.i===b.i&&a.k===b.k;
 function tap(t){
- if(S.over)return;
+ if(S.over||ready())return;
  if(t.p==='s')return draw();
  if(sel&&move(sel,t))return;
  sel=same(sel,t)||!cardsOf(t).length?null:t;render()}
 let drag=null;
-board.addEventListener('pointerdown',e=>{if(drag||e.button)return;clearCheck();const r=board.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+board.addEventListener('pointerdown',e=>{if(drag||e.button||ready())return;clearCheck();const r=board.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
  drag={id:e.pointerId,x,y,t:hit(x,y),on:false};try{board.setPointerCapture(e.pointerId)}catch{}});
 board.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const r=board.getBoundingClientRect(),dx=e.clientX-r.left-drag.x,dy=e.clientY-r.top-drag.y;
  if(!drag.on){if(Math.hypot(dx,dy)<10)return;const cs=drag.t.p==='s'||S.over?[]:cardsOf(drag.t);if(!cs.length)return;
@@ -291,7 +299,7 @@ function setup(path){ // the first move of the way forward, when it can be made 
  return'i'in m?S.tab[m.i][S.down[m.i]+m.k]:S.waste.at(-1)}
 function clearCheck(){checking++;msgEl.textContent='';if(can.size){can=new Set();render()}}
 function check(){
- clearCheck();if(S.over)return;sel=null;
+ clearCheck();if(S.over||ready())return;sel=null;
  const me=checking,now=movable();let back=false,run=solver(false),t0=performance.now();
  can=new Set(now);render();msgEl.textContent='Checking…';
  const n=now.length,cards=k=>k===1?'1 card':k+' cards';
@@ -336,7 +344,7 @@ function start(d){
  S=d?.S||load('vs-game',null);
  layout();if(S)render();else newGame();
  new ResizeObserver(()=>{layout();render()}).observe(board);
- if(S.over)win()}
+ if(S.over)win();finish()}
 window.claude?.hot?.snapshot(()=>({S}));
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
