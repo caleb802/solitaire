@@ -24,7 +24,7 @@ header{display:flex;justify-content:space-between;padding:10px 12px 8px;font-wei
 main{position:relative;flex:1;min-height:0;touch-action:none}
 nav{display:flex;background:#0005}
 button{font:inherit;cursor:pointer;touch-action:manipulation}
-nav button{flex:1;min-height:52px;border:0;background:none;color:#fff;font-weight:700;font-size:min(17px,4.6vw);white-space:nowrap}
+nav button{flex:auto;padding:0 4px;min-height:52px;border:0;background:none;color:#fff;font-weight:700;font-size:min(17px,4.6vw);white-space:nowrap}
 nav button:active{background:#fff3}
 nav button:disabled{opacity:.4}
 :focus-visible{outline:3px solid #ffd83b;outline-offset:-3px}
@@ -37,6 +37,9 @@ nav button:disabled{opacity:.4}
 .card.red{color:#e00012}
 .card.drag{transition:none;box-shadow:0 8px 18px #0008}
 .card.sel{box-shadow:0 0 0 3px #ffd83b,0 3px 10px #0008;background:#fffbd6}
+.card.can{box-shadow:0 0 0 4px #35b6ff,0 3px 10px #0008}
+#msg{position:absolute;left:12px;right:12px;bottom:12px;z-index:400;margin:auto;max-width:420px;padding:12px 16px;border-radius:12px;background:#fff;color:#111;font-weight:700;text-align:center;box-shadow:0 6px 24px #0009;pointer-events:none}
+#msg:empty{display:none}
 .card b{position:absolute;left:5%;top:calc(var(--w)*.03);font-weight:500;font-size:calc(var(--w)*.52);line-height:.92}
 .card.ten b{letter-spacing:-.09em;left:1%}
 .card .s{position:absolute;right:5%;top:calc(var(--w)*.07);width:32%;height:calc(var(--w)*.32)}
@@ -62,7 +65,7 @@ input[type=checkbox]{width:26px;height:26px;accent-color:#007a00}
 select{font:inherit;font-size:16px;min-height:40px;padding:0 8px;border:1px solid #999;border-radius:8px;background:#fff;color:#111}
 @media(orientation:landscape) and (max-height:520px){
  body{display:grid;grid-template:auto 1fr/1fr 96px}
- header{padding:6px 12px 4px}nav{grid-column:2;grid-row:1/3;flex-direction:column}main{grid-row:2}}
+ header{padding:6px 12px 4px}nav{grid-column:2;grid-row:1/3;flex-direction:column}nav button{white-space:normal}main{grid-row:2}}
 @media(prefers-reduced-motion:reduce){.card{transition:none}}
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 nav{padding-bottom:env(safe-area-inset-bottom)}
@@ -78,11 +81,15 @@ nav{padding-bottom:env(safe-area-inset-bottom)}
 </svg>
 <header><span id="score"></span><span id="time"></span><span id="moves"></span></header>
 <main id="board"></main>
-<nav><button id="undo">Undo</button><button id="new">New game</button><button id="set">Settings</button></nav>
+<nav><button id="undo">Undo</button><button id="check">Check moves</button><button id="new">New game</button><button id="set">Settings</button></nav>
 
 <dialog id="dNew"><h2>Start over?</h2><p>This game will end where it is.</p>
 <div class="row"><button class="go" id="deal">Deal new game</button></div>
 <div class="row"><button id="replay">Replay this deal</button><button data-close>Keep playing</button></div></dialog>
+
+<dialog id="dStuck"><h2>You're stuck</h2><p id="stext"></p>
+<div class="row"><button class="go" id="sundo">Undo last move</button><button id="snew">Deal new game</button></div>
+<div class="row"><button data-close>Close</button></div></dialog>
 
 <dialog id="dSet"><h2>Settings</h2>
 <label for="riffles">Shuffle: <span id="rn"></span></label>
@@ -108,7 +115,7 @@ const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{retur
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 let opt={riffles:12,passes:0,keep:false,bank:0,played:0,won:0,...load('vs-opt',{})};
 if(opt.v!==2)Object.assign(opt,{riffles:12,passes:0,v:2}); // moves phones that saved the old defaults (7 riffles, 3 passes) to the new ones, once
-let S,sel=null;
+let S,sel=null,can=new Set(),checking=0;
 const save=()=>{store('vs-game',S);store('vs-opt',opt)};
 
 /* ---------- shuffle: real riffles, using the phone's secure random numbers ---------- */
@@ -167,6 +174,7 @@ function win(){$('wtext').textContent=`${money(result())} in ${clock()} with ${S
 const board=$('board'),L={};
 const slots=[],els=[];
 for(let i=0;i<12;i++){const e=document.createElement('div');e.className='slot'+(i>4?' t':'');if(i<4)e.textContent='A';board.append(e);slots.push(e)}
+const msgEl=document.createElement('div');msgEl.id='msg';msgEl.setAttribute('role','status');board.append(msgEl);
 const passEl=document.createElement('div');passEl.id='pass';board.append(passEl);
 for(let c=0;c<52;c++){const e=document.createElement('div'),u=k=>`<svg class="${k}"><use href="#s${suit(c)}"/></svg>`;
  e.innerHTML=`<b>${RANK[rank(c)]}</b>${u('s')}${u('m')}`;board.append(e);els.push(e)}
@@ -189,7 +197,7 @@ function put(e,x,y,z){const t=`translate(${x}px,${y}px)`;
  e.style.transform=t}
 function render(){
  const chosen=new Set(cardsOf(sel));
- const show=(c,x,y,z,up)=>{const e=els[c];e.className='card'+(up?'':' down')+(red(c)?' red':'')+(rank(c)===9?' ten':'')+(chosen.has(c)?' sel':'');
+ const show=(c,x,y,z,up)=>{const e=els[c];e.className='card'+(up?'':' down')+(red(c)?' red':'')+(rank(c)===9?' ten':'')+(chosen.has(c)?' sel':'')+(can.has(c)?' can':'');
   e.setAttribute('aria-label',up?`${RANK[rank(c)]} of ${SUIT[suit(c)]}`:'Face-down card');put(e,x,y,z)};
  slots.forEach((e,i)=>e.style.transform=i<4?`translate(${X(i)}px,${L.y0}px)`:i===4?`translate(${X(6)}px,${L.y0}px)`:`translate(${X(i-5)}px,${L.ty}px)`);
  S.found.forEach((f,i)=>f.forEach((c,j)=>show(c,X(i),L.y0,j+1,true)));
@@ -217,7 +225,7 @@ function tap(t){
  if(sel&&move(sel,t))return;
  sel=same(sel,t)||!cardsOf(t).length?null:t;render()}
 let drag=null;
-board.addEventListener('pointerdown',e=>{if(drag||e.button)return;const r=board.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+board.addEventListener('pointerdown',e=>{if(drag||e.button)return;clearCheck();const r=board.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
  drag={id:e.pointerId,x,y,t:hit(x,y),on:false};try{board.setPointerCapture(e.pointerId)}catch{}});
 board.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const r=board.getBoundingClientRect(),dx=e.clientX-r.left-drag.x,dy=e.clientY-r.top-drag.y;
  if(!drag.on){if(Math.hypot(dx,dy)<10)return;const cs=drag.t.p==='s'||S.over?[]:cardsOf(drag.t);if(!cs.length)return;
@@ -230,10 +238,76 @@ board.addEventListener('pointerup',e=>{if(!drag||e.pointerId!==drag.id)return;co
 board.addEventListener('pointercancel',()=>{if(drag){drag=null;render()}});
 for(const ev of['touchmove','gesturestart','dblclick'])board.addEventListener(ev,e=>e.preventDefault(),{passive:false});
 
+/* ---------- Check moves ----------
+Looks for any run of moves (stock included, within the allowed passes) that turns over a face-down card, or, once
+none are left, wins. If every possibility is used up without one, the game really is stuck. It never looks at what
+the face-down cards are. Cards are letters, so a position is a few short strings. */
+const ch=c=>String.fromCharCode(65+c), id=(s,i)=>s.charCodeAt(i)-65, str=a=>a.map(ch).join('');
+function solver(useFound){
+ const dn=S.down.map(d=>d>0),hidden=dn.some(Boolean),limit=opt.passes;
+ const f0=[0,0,0,0];S.found.forEach(f=>{if(f.length)f0[suit(f[0])]=f.length});
+ const key=q=>q.f.join()+'|'+q.t.filter((_,i)=>dn[i]).join()+'|'+q.t.filter((_,i)=>!dn[i]).sort().join()+'|'+q.w+'/'+q.s+(limit?q.p:'');
+ const first={f:f0,t:S.tab.map((t,i)=>str(t.slice(S.down[i]))),w:str(S.waste),s:str(S.stock),p:S.pass,from:null,m:null};
+ const seen=new Set([key(first)]),todo=[first];
+ const fits=(c,t)=>t?red(id(t,t.length-1))!==red(c)&&rank(id(t,t.length-1))===rank(c)+1:rank(c)===12;
+ const won=q=>!hidden&&!q.w&&!q.s; // everything face up and the stock used: always finishes
+ const path=q=>{const a=[];for(;q.from;q=q.from)a.unshift(q.m);return a};
+ // every card the stock can offer without playing anything else
+ const offers=q=>{const out=[],got=new Set();let{w,s,p}=q,turns=0,draws=0;
+  for(;;){if(w&&!got.has(w.length)){got.add(w.length);out.push({w,s,p,draws})}
+   if(s){const n=Math.min(3,s.length);w+=[...s.slice(-n)].reverse().join('');s=s.slice(0,-n)}
+   else{if(!w||turns||(limit&&p>=limit))return out;turns=1;s=[...w].reverse().join('');w='';p++}
+   draws++}};
+ if(won(first))return()=>({free:true,path:[]});
+ return ms=>{const end=performance.now()+ms;
+  while(todo.length){if(performance.now()>end)return null;
+   if(seen.size>1500000)return{unsure:true};
+   const q=todo.pop(),next=[];let goal=null;
+   const add=(o,m,flip)=>{const n={f:q.f,t:q.t,w:q.w,s:q.s,p:q.p,...o,from:q,m};if(flip||won(n)){goal=goal||n;return}
+    const k=key(n);if(!seen.has(k)){seen.add(k);next.push(n)}};
+   const setT=(o)=>{const t=q.t.slice();for(const i in o)t[i]=o[i];return t};
+   const up=(c)=>{const f=q.f.slice();f[suit(c)]++;return f};
+   if(useFound)for(let u=0;u<4;u++)if(q.f[u]){const c=u*13+q.f[u]-1,f=q.f.slice();f[u]--;
+    q.t.forEach((t,j)=>{if(fits(c,t))add({f,t:setT({[j]:t+ch(c)})},{f:u,j})})}
+   q.t.forEach((t,i)=>{for(let k=0;k<t.length;k++){const c=id(t,k),flip=k===0&&dn[i];let empty=false;
+    q.t.forEach((x,j)=>{if(j===i||!fits(c,x))return;if(!x){if(empty||(k===0&&!dn[i]))return;empty=true}
+     add({t:setT({[i]:t.slice(0,k),[j]:x+t.slice(k)})},{i,k,j},flip)})}});
+   for(const o of offers(q)){const c=id(o.w,o.w.length-1),b={w:o.w.slice(0,-1),s:o.s,p:o.p};let empty=false;
+    q.t.forEach((x,j)=>{if(!fits(c,x)||(!x&&empty))return;if(!x)empty=true;add({...b,t:setT({[j]:x+ch(c)})},{draws:o.draws,j})});
+    if(q.f[suit(c)]===rank(c))add({...b,f:up(c)},{draws:o.draws,up:1})}
+   q.t.forEach((t,i)=>{if(!t)return;const c=id(t,t.length-1);if(q.f[suit(c)]===rank(c))add({t:setT({[i]:t.slice(0,-1)}),f:up(c)},{i,k:t.length-1,up:1},t.length===1&&dn[i])});
+   if(goal)return{free:true,path:path(goal)};
+   for(const n of next)todo.push(n)}
+  return{stuck:true}}}
+function movable(){ // cards that can move this second, leaving out pointless king shuffles and foundation take-backs
+ const out=[],go=(s,c)=>{for(let i=0;i<7;i++)if((i<4&&legal(s,{p:'f',i}))||(legal(s,{p:'t',i})&&!(s.p==='t'&&s.k===0&&!S.tab[i].length)))return out.push(c)};
+ if(S.waste.length)go({p:'w'},S.waste.at(-1));
+ S.tab.forEach((t,i)=>{for(let k=S.down[i];k<t.length;k++)go({p:'t',i,k},t[k])});
+ return out}
+function clearCheck(){checking++;msgEl.textContent='';if(can.size){can=new Set();render()}}
+function check(){
+ clearCheck();if(S.over)return;sel=null;
+ const me=checking,now=movable();let back=false,run=solver(false),t0=performance.now();
+ can=new Set(now);render();msgEl.textContent='Checking…';
+ const n=now.length,here=n?`${n} card${n>1?'s':''} can move right now (outlined in blue).`:'';
+ const turn=()=>{if(me!==checking)return;
+  const a=performance.now()-t0>8000?{unsure:true}:run(25);
+  if(!a)return setTimeout(turn);
+  if(a.stuck&&!back){back=true;run=solver(true);return setTimeout(turn)}
+  if(a.stuck){msgEl.textContent='';
+   $('stext').textContent=(S.down.some(d=>d)?'No moves from here can turn over another face-down card':'No moves from here can finish the game')+', even going through the stock'+(back&&S.found.some(f=>f.length)?' or bringing cards back from the foundation.':'.')+(n?` ${n===1?'One card':n+' cards'} can still move (outlined in blue), but that won\'t get you unstuck.`:'');
+   $('sundo').disabled=!S.hist.length;$('dStuck').showModal()}
+  else if(a.unsure)msgEl.textContent=here?`${here} Too many possibilities to say for sure if you're stuck.`:"Nothing plays right now. Too many possibilities to say for sure if you're stuck.";
+  else msgEl.textContent='Not stuck. '+(back?'The way forward needs a card brought back from the foundation.':here||'Nothing plays right now, so keep drawing from the stock.')};
+ setTimeout(turn)}
+
 /* ---------- buttons and settings ---------- */
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-$('undo').onclick=undo;
-$('new').onclick=()=>S.moves&&!S.over?$('dNew').showModal():newGame();
+$('undo').onclick=()=>{clearCheck();undo()};
+$('check').onclick=check;
+$('sundo').onclick=()=>{$('dStuck').close();undo()};
+$('snew').onclick=()=>{$('dStuck').close();newGame()};
+$('new').onclick=()=>{clearCheck();S.moves&&!S.over?$('dNew').showModal():newGame()};
 $('deal').onclick=()=>{$('dNew').close();newGame()};
 $('again').onclick=()=>{$('dWin').close();newGame()};
 $('replay').onclick=()=>{$('dNew').close();Object.assign(S,JSON.parse(S.start),{time:0,hist:[],over:false,counted:false});sel=null;save();render()};
