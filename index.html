@@ -90,7 +90,7 @@ nav{padding-bottom:env(safe-area-inset-bottom)}
 <div id="rd"></div>
 <div class="row"><button id="r7">7 riffles</button><button id="r12">About 1% (12)</button></div>
 <p style="font-size:14px;margin-bottom:0">Applies to the next deal. The cards from your last game are gathered up and riffled, like a real deck.</p>
-<label class="line" for="passes">Times through the deck<select id="passes"><option value="3">3 (Vegas)</option><option value="0">Unlimited</option></select></label>
+<label class="line" for="passes">Times through the deck<select id="passes"><option value="0">Unlimited</option><option value="3">3 (Vegas)</option></select></label>
 <label class="line" for="keep">Carry money between games<input type="checkbox" id="keep"></label>
 <p id="stats"></p>
 <div class="row"><button id="reset">Reset money and stats</button><button class="go" data-close>Done</button></div></dialog>
@@ -106,7 +106,8 @@ const DIST=[100,100,100,100,92.37,61.35,33.41,16.72,8.54,4.29,2.15,1.08,0.54,0.2
 /* ---------- saved things ---------- */
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
-let opt={riffles:7,passes:3,keep:false,bank:0,played:0,won:0,...load('vs-opt',{})};
+let opt={riffles:12,passes:0,keep:false,bank:0,played:0,won:0,...load('vs-opt',{})};
+if(opt.v!==2)Object.assign(opt,{riffles:12,passes:0,v:2}); // moves phones that saved the old defaults (7 riffles, 3 passes) to the new ones, once
 let S,sel=null;
 const save=()=>{store('vs-game',S);store('vs-opt',opt)};
 
