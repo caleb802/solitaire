@@ -50,6 +50,11 @@ nav button:disabled{opacity:.4}
  background-image:repeating-linear-gradient(45deg,#fff1 0 6px,#0000 6px 12px),repeating-linear-gradient(-45deg,#0003 0 6px,#0000 6px 12px)}
 .card.down>*{display:none}
 #duoP{position:absolute;display:grid;place-content:center;text-align:center;font-size:min(15px,3.8vw);font-weight:700;line-height:1.25;border-radius:10px;background:#0004;padding:4px;overflow:hidden}
+#opp{position:absolute;border-radius:10px;background:#0004;overflow:hidden}
+#opp .card{height:var(--th);left:auto;top:auto;transition:none;will-change:auto}
+#opp .m{display:none}
+#opp p{margin:0;height:100%;display:grid;place-content:center;text-align:center;font-size:14px;font-weight:700;padding:4px}
+#count{position:absolute;inset:0;z-index:500;display:grid;place-items:center;background:#0006;font-size:min(45vw,45vh);font-weight:700;line-height:1;text-shadow:0 4px 24px #000}
 input.txt{font:inherit;font-size:20px;font-weight:700;width:100%;min-height:48px;padding:0 12px;border:1px solid #999;border-radius:10px;background:#fff;color:#111;-webkit-user-select:text;user-select:text}
 #code{text-transform:uppercase;letter-spacing:.2em}
 #bigcode{font-size:52px;font-weight:700;letter-spacing:.14em;text-align:center;margin:6px 0}
@@ -87,7 +92,7 @@ nav{padding-bottom:env(safe-area-inset-bottom)}
 </svg>
 <header><span id="score"></span><span id="time"></span><span id="moves"></span></header>
 <main id="board"></main>
-<nav><button id="undo">Undo</button><button id="check">Check moves</button><button id="new">New game</button><button id="duo" hidden>2 Players</button><button id="set">Settings</button></nav>
+<nav><button id="undo">Undo</button><button id="check">Check moves</button><button id="new">New game</button><button id="duo" hidden>2 Players</button><button id="view" hidden>Hide table</button><button id="set">Settings</button></nav>
 
 <dialog id="dNew"><h2>Start over?</h2><p>This game will end where it is.</p>
 <div class="row"><button class="go" id="deal">Deal new game</button></div>
@@ -135,7 +140,7 @@ const DIST=[100,100,100,100,92.37,61.35,33.41,16.72,8.54,4.29,2.15,1.08,0.54,0.2
 /* ---------- saved things ---------- */
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
-let opt={riffles:12,passes:0,keep:false,bank:0,played:0,won:0,...load('vs-opt',{})};
+let opt={riffles:12,passes:0,keep:false,bank:0,played:0,won:0,view:true,...load('vs-opt',{})};
 if(opt.v!==2)Object.assign(opt,{riffles:12,passes:0,v:2}); // moves phones that saved the old defaults (7 riffles, 3 passes) to the new ones, once
 let S,sel=null,can=new Set(),checking=0;
 let D=null; // the two-player game, if there is one (see 'Two players' below)
@@ -164,12 +169,12 @@ function fresh(d){
  return{stock:d.slice(n).reverse(),waste:[],found:[[],[],[],[]],tab,down:[0,1,2,3,4,5,6],fan:0,pass:1,moves:0,time:0,over:false,counted:false,hist:[]}}
 const result=()=>-52+5*S.found.flat().length;
 function step(){S.hist.push(core());if(S.hist.length>300)S.hist.shift();S.moves++;if(duo()){D.done[D.me]=-1;return}if(!S.counted){S.counted=true;opt.played++}}
-function undo(){if(!S.hist.length||S.over||ready()||busy())return;const m=S.moves;Object.assign(S,JSON.parse(S.hist.pop()));S.moves=m+1;sel=null;save();render()}
+function undo(){if(!S.hist.length||S.over||ready()||busy())return;const m=S.moves;Object.assign(S,JSON.parse(S.hist.pop()));S.moves=m+1;sel=null;save();send();render()}
 function draw(){
  sel=null;
  if(S.stock.length){step();S.fan=Math.min(3,S.stock.length);for(let i=0;i<S.fan;i++)S.waste.push(S.stock.pop())}
  else if(S.waste.length&&canRecycle()){step();S.stock=S.waste.reverse();S.waste=[];S.fan=0;S.pass++}
- save();render()}
+ save();send();render()}
 const canRecycle=()=>!passes()||S.pass<passes();
 function cardsOf(s){
  if(!s||s.p==='x'||s.p==='s')return[];
@@ -194,7 +199,7 @@ function move(s,d){
  (d.p==='f'?S.found[d.i]:S.tab[d.i]).push(...cs);
  sel=null;
  if(!duo()&&S.found.every(f=>f.length===13)){S.over=true;opt.won++;setTimeout(win,500)}
- save();render();finish();return true}
+ save();send();render();finish();return true}
 /* Auto-finish: only once every card is face up and the stock and waste are empty, when the win is certain */
 const ready=()=>!S.over&&!S.stock.length&&!S.waste.length&&S.down.every(d=>!d);
 let fin=0;
@@ -212,6 +217,8 @@ for(let i=0;i<16;i++){const e=document.createElement('div');e.className='slot'+(
 const msgEl=document.createElement('div');msgEl.id='msg';msgEl.setAttribute('role','status');board.append(msgEl);
 const passEl=document.createElement('div');passEl.id='pass';board.append(passEl);
 const duoP=document.createElement('div');duoP.id='duoP';board.append(duoP);
+const opp=document.createElement('div');opp.id='opp';opp.setAttribute('role','img');board.append(opp);
+const countEl=document.createElement('div');countEl.id='count';countEl.hidden=true;countEl.setAttribute('role','status');board.append(countEl);
 const face=c=>{const e=document.createElement('div'),u=k=>`<svg class="${k}"><use href="#s${suit(c)}"/></svg>`;
  e.innerHTML=`<b>${RANK[rank(c)]}</b>${u('s')}${u('m')}`;board.append(e);return e};
 for(let c=0;c<52;c++)els.push(face(c));
@@ -220,12 +227,14 @@ const money=n=>(n<0?'−$':'$')+Math.abs(n);
 const clock=()=>`${S.time/60|0}:${String(S.time%60).padStart(2,'0')}`;
 function layout(){
  const W=board.clientWidth,H=board.clientHeight;
- const two=duo();
- const w=Math.min((W-8)/7.3,H/((W>H?6.2:5.4)+(two?1.55:0)));
- const gap=Math.min((W-8-7*w)/6,w*.35);
- Object.assign(L,{W,H,w,h:w*1.52,pitch:w+gap,x0:(W-7*w-6*gap)/2,y0:4});
+ const two=duo(),see=two&&opt.view,side=see&&W>H; // the other player's table: beside ours when the screen is wide, above the shared piles when it's tall
+ const w=Math.min(side?(W-20)/12.1:(W-8)/7.3,H/((W>H?6.2:5.4)+(two?see&&!side?2.85:1.55:0))),h=w*1.52,ow=side?w*4.8+12:0;
+ const gap=Math.min((W-8-ow-7*w)/6,w*.35),low=Math.max(24,w*.42);
+ const strip=see&&!side?Math.max(h*.9,Math.min(h*1.5,H-18-low-h*5.9)):0;
+ Object.assign(L,{W,H,w,h,pitch:w+gap,x0:(W-ow-7*w-6*gap)/2,y0:strip?strip+12:4});
  L.y2=L.y0+L.h+6; // second row of shared piles
- L.ty=(two?L.y2:L.y0)+L.h+Math.max(24,w*.42);
+ L.ty=(two?L.y2:L.y0)+L.h+low;
+ L.o=side?{x:L.x0+7*w+6*gap+12,y:4,w:w*4.8,h:H-8,c:w*.62,p:w*.68}:{x:L.x0-2,y:4,w:7*w+6*gap+4,h:strip,c:w*.74,p:L.pitch};
  board.style.setProperty('--w',w+'px');board.style.setProperty('--h',L.h+'px')}
 const X=i=>L.x0+i*L.pitch;
 function ys(i){ // top of each card in a column, squeezed if the column would run off the screen
@@ -251,10 +260,23 @@ function render(){
  const again=S.waste.length&&canRecycle();
  slots[4].innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="${again?'M19 12a7 7 0 1 1-2-5M17 2v5h-5':'M5 5l14 14M19 5L5 19'}"/></svg>`;
  passEl.textContent=passes()?`Pass ${S.pass} of ${passes()}`:`Pass ${S.pass}`;
- passEl.style.top=L.ty-22+'px';passEl.style.right=L.x0+'px';
+ passEl.style.top=L.ty-22+'px';passEl.style.right=L.W-X(6)-L.w+'px';
  $('score').textContent='Score: '+money(result()+(opt.keep?opt.bank:0));
  $('moves').textContent='Moves: '+S.moves;$('time').textContent='Time: '+clock();
- $('undo').disabled=!S.hist.length||S.over||ready();panel()}
+ $('undo').disabled=!S.hist.length||S.over||ready();drawOpp();panel()}
+
+// The other player's table, small: face-down cards are only a count, because their phone never sends what they are
+let oppWas='';
+function drawOpp(){
+ const on=duo()&&opt.view;opp.hidden=!on;if(!on){oppWas='';return}
+ const o=L.o,T=D.T,k=JSON.stringify([o,T,D.opp]);if(k===oppWas)return;oppWas=k;
+ Object.assign(opp.style,{left:o.x+'px',top:o.y+'px',width:o.w+'px',height:o.h+'px'});
+ opp.style.setProperty('--w',o.c+'px');opp.style.setProperty('--th',o.c*.62+'px');opp.setAttribute('aria-label',`${D.opp}'s table`);
+ if(!T){opp.innerHTML='<p></p>';opp.firstChild.textContent=`Waiting to see ${D.opp}'s table`;return}
+ const room=o.h-o.c*.62-8,x0=(o.w-6*o.p-o.c)/2;
+ opp.innerHTML=T.map(([d,up],i)=>{const a=Math.min(3,o.c*.09),b=Math.min(o.c*.53,(room-d*a)/Math.max(1,up.length-1));
+  const at=(y,cls,x='')=>`<div class="card${cls}" style="left:${x0+i*o.p}px;top:${4+y}px">${x}</div>`;
+  return Array.from({length:d},(_,j)=>at(j*a,' down')).join('')+up.map((c,j)=>at(d*a+j*b,(red(c)?' red':'')+(rank(c)===9?' ten':''),`<b>${RANK[rank(c)]}</b><svg class="s"><use href="#s${suit(c)}"/></svg>`)).join('')}).join('')}
 
 /* ---------- touch: tap a card, tap where it goes (or drag) ---------- */
 function hit(x,y){
@@ -269,7 +291,7 @@ function tap(t){
  if(sel&&move(sel,t))return;
  sel=same(sel,t)||!cardsOf(t).length?null:t;render()}
 let drag=null;
-board.addEventListener('pointerdown',e=>{if(drag||e.button||busy()||(ready()&&!duo()))return;clearCheck();const r=board.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+board.addEventListener('pointerdown',e=>{if(drag||e.button||e.target.closest('#opp')||busy()||(ready()&&!duo()))return;clearCheck();const r=board.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
  drag={id:e.pointerId,x,y,t:hit(x,y),on:false};try{board.setPointerCapture(e.pointerId)}catch{}});
 board.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const r=board.getBoundingClientRect(),dx=e.clientX-r.left-drag.x,dy=e.clientY-r.top-drag.y;
  if(!drag.on){if(Math.hypot(dx,dy)<10)return;const cs=drag.t.p==='s'||S.over?[]:cardsOf(drag.t);if(!cs.length)return;
@@ -372,25 +394,32 @@ function showSet(){
  $('passes').value=opt.passes;$('keep').checked=opt.keep;
  $('stats').textContent=`Played ${opt.played}, won ${opt.won}.`+(opt.keep?` Money from earlier games: ${money(opt.bank)}.`:'')}
 const change=o=>{Object.assign(opt,o);save();showSet();render()};
+$('view').onclick=()=>{opt.view=!opt.view;save();layout();render()};
 $('set').onclick=()=>{if(duo())return $('dLeave').showModal();showSet();$('dSet').showModal()};
 $('riffles').oninput=e=>change({riffles:+e.target.value});
 $('r7').onclick=()=>change({riffles:7});$('r12').onclick=()=>change({riffles:12});
 $('passes').onchange=e=>change({passes:+e.target.value});
 $('keep').onchange=e=>change({keep:e.target.checked});
 $('reset').onclick=()=>change({bank:0,played:0,won:0});
-setInterval(()=>{if(!S||S.over||(!duo()&&(document.hidden||!S.moves||document.querySelector('dialog[open]'))))return;S.time++;$('time').textContent='Time: '+clock();if(S.time%5===0)save()},1000);
+setInterval(()=>{if(!S||S.over||counting()||(!duo()&&(document.hidden||!S.moves||document.querySelector('dialog[open]'))))return;S.time++;duo()?panel():$('time').textContent='Time: '+clock();if(S.time%5===0)save()},1000);
 
 /* ---------- Two players ----------
 Both phones run their own table. The phone that started the game (the host) keeps the one true copy of the 8 shared
 piles. The other phone asks to play a card there and waits a moment for the answer, so two people can never land on
 the same spot. Each message carries everything that matters, so after a dropped connection the phones simply send again.
 D = {code, host, me: 0 host / 1 guest, tok, key, guest, g: game number, F: piles {s: suit, o: who played each card},
- done/want: "I'm stuck" / "play again" per player, pend: guest's card waiting for an answer, ack/ok: host's last answer} */
+ done/want: "I'm stuck" / "play again" per player, go: when the 3-2-1 ends, T: the other player's table [face-down count, face-up cards] per column, pend: guest's card waiting for an answer, ack/ok: host's last answer} */
 const PRE='vegas-solitaire-cb-',ABC='ABCDEFGHJKMNPQRSTUVWXYZ',NET=1;
 let net=null,wake=null,toastT=0;
 const word=n=>Array.from({length:n},()=>ABC[rnd(ABC.length)]).join('');
 const live=()=>!!net?.conn?.open&&Date.now()-net.seen<7000;
-const busy=()=>duo()&&(!!D.pend||D.over);
+const counting=()=>duo()&&Date.now()<(D.go||0); // 3-2-1 before each game; nobody can play until it ends
+const busy=()=>duo()&&(!!D.pend||D.over||counting());
+let tick=0;
+function countdown(){clearTimeout(tick);const on=counting();
+ if(on){countEl.textContent=Math.min(3,Math.ceil((D.go-Date.now())/1000));tick=setTimeout(countdown,(D.go-Date.now())%1000+5)}
+ else if(!countEl.hidden&&duo())toast('Go!');
+ countEl.hidden=!on}
 const total=()=>D.F.reduce((n,f)=>n+f.o.length,0);
 const played=p=>D.F.reduce((n,f)=>n+f.o.filter(o=>o===p).length,0);
 const clean=()=>Array.from({length:8},()=>({s:-1,o:[]}));
@@ -410,14 +439,17 @@ function judge(){ // host only
  if(D.over&&D.want[0]===D.g&&D.want[1]===D.g)deal2(D.g+1)}
 function deal2(g){
  if(!duo())save(); // the solo game stays as it is
- Object.assign(D,{g,F:clean(),done:[-1,-1],want:[0,0],over:false,pend:null});
+ Object.assign(D,{g,F:clean(),done:[-1,-1],want:[0,0],over:false,pend:null,T:null,go:Date.now()+3000});
  let d=[...Array(52).keys()];for(let i=0;i<Math.max(12,opt.riffles);i++)d=riffle(d);
- clearCheck();drag=null;S=fresh(d);sel=null;document.querySelectorAll('dialog[open]').forEach(x=>x.close());layout();awake();toast('Go!')}
-function stuck(on){if(D.over)return;D.done[D.me]=on||D.done[D.me]!==total()?total():-1;
+ clearCheck();drag=null;S=fresh(d);sel=null;document.querySelectorAll('dialog[open]').forEach(x=>x.close());layout();awake();countdown();if(!D.host)send()}
+function stuck(on){if(D.over||counting())return;D.done[D.me]=on||D.done[D.me]!==total()?total():-1;
  if(D.done[D.me]>=0)toast(`Marked as stuck. The game ends if ${D.opp} is stuck too. Any move takes it back.`);
  if(D.host)judge();save();send();ui()}
-const out=()=>D.host?{v:NET,g:D.g,F:D.F,ack:D.ack,ok:D.ok,done:D.done,want:D.want,over:D.over,passes:D.passes,name:opt.name}
- :{v:NET,k:D.key,g:D.g,done:D.done[1],want:D.want[1],play:D.pend&&{id:D.pend.id,c:D.pend.c,i:D.pend.i},name:opt.name};
+const table=()=>duo()?S.tab.map((t,i)=>[S.down[i],t.slice(S.down[i])]):null; // only the face-up cards, and how many are face down
+const okTable=T=>Array.isArray(T)&&T.length===7&&T.every(t=>Array.isArray(t)&&int(t[0],0,6)&&Array.isArray(t[1])&&t[1].length<=13&&t[1].every(c=>int(c,0,51)));
+const seeTable=m=>{if(m.g===D.g&&okTable(m.tab)){D.T=m.tab;drawOpp()}};
+const out=()=>D.host?{v:NET,g:D.g,F:D.F,ack:D.ack,ok:D.ok,done:D.done,want:D.want,over:D.over,passes:D.passes,tab:table(),name:opt.name}
+ :{v:NET,k:D.key,g:D.g,done:D.done[1],want:D.want[1],play:D.pend&&{id:D.pend.id,c:D.pend.c,i:D.pend.i},tab:table(),name:opt.name};
 const post=(c,m)=>{try{if(c?.open)c.send(m)}catch{}};
 const send=()=>{if(D)post(net?.conn,out())};
 const int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b, named=n=>typeof n==='string'&&n.trim().slice(0,10)||'Partner';
@@ -435,6 +467,7 @@ function hostGet(n,c,m){
    const i=D.over||D.F.some(f=>f.s===suit(p.c)&&f.o[rank(p.c)]===1)?-1:pileFor(p.c,p.i);
    D.ack=p.id;D.ok=i>=0;if(D.ok)lay(p.c,i,1)}
   judge()}
+ seeTable(m);
  if(joined||m.g!==D.g||was!==JSON.stringify(out())){save();send();ui();finish()}else panel()}
 const okPiles=F=>Array.isArray(F)&&F.length===8&&F.every(f=>f&&Array.isArray(f.o)&&f.o.length<=13&&f.o.every(o=>o===0||o===1)&&(f.o.length?int(f.s,0,3):true));
 function guestGet(m){
@@ -442,7 +475,7 @@ function guestGet(m){
  net.seen=Date.now();D.opp=named(m.name);if(m.bye)return partnerLeft();
  if(!int(m.g,1,1e6)||!okPiles(m.F)||!Array.isArray(m.done)||!Array.isArray(m.want)||!int(m.passes,0,99))return;
  const was=JSON.stringify([D.F,D.over,D.done[0],D.want[0],D.pend,D.g]);
- D.passes=m.passes;if(m.g!==D.g)deal2(m.g);
+ D.passes=m.passes;if(m.g!==D.g)deal2(m.g);seeTable(m);
  D.F=m.F.map(f=>({s:f.o.length?f.s:-1,o:f.o}));D.over=!!m.over;D.done[0]=m.done[0];D.want[0]=m.want[0];
  const p=D.pend;if(p&&m.ack>=p.id){D.pend=null;if(m.ok)landed(p.s);else if(!D.over)toast(`${D.opp} got there first`)}
  if(was!==JSON.stringify([D.F,D.over,D.done[0],D.want[0],D.pend,D.g])){save();ui();finish()}else panel()}
@@ -464,14 +497,14 @@ async function awake(){try{if(duo()&&!document.hidden)wake=await navigator.wakeL
 document.addEventListener('visibilitychange',()=>{if(document.hidden||!D)return;awake();send();
  const t=Date.now();setTimeout(()=>{if(D&&(net?.seen||0)<t&&(net?.t||0)<t)connect()},D.g?2500:0)}); // back from sleep: the old connection is usually dead
 function open2(host,code){D={code,host,me:host?0:1,tok:word(20),key:word(20),guest:null,g:0,F:clean(),done:[-1,-1],want:[0,0],over:false,pend:null,pid:0,ack:0,ok:false,passes:opt.passes,opp:'Partner'};connect();ui()}
-function solo(){const was=duo();D=null;shut();try{localStorage.removeItem('vs-duo')}catch{}wake?.release?.().catch(()=>{});wake=null;
+function solo(){const was=duo();D=null;countdown();shut();try{localStorage.removeItem('vs-duo')}catch{}wake?.release?.().catch(()=>{});wake=null;
  document.querySelectorAll('dialog[open]').forEach(x=>x.close());if(was){clearCheck();drag=null;sel=null;S=load('vs-game',null);if(S){layout();render()}else{layout();newGame()}}else ui()}
 function leave(){const n=net;post(n?.conn,{...out(),bye:1});net=null;setTimeout(()=>{try{n?.peer.destroy()}catch{}},600);solo()}
 function partnerLeft(){const n=D.opp,a=played(D.me),b=played(1-D.me);solo();toast(`${n} left. You had ${a}, ${n} had ${b}.`)}
 function stop(t){solo();$('dDuo').showModal();ui(t)}
 function panel(){ // the names, scores and connection, and the buttons at the bottom
  const two=duo();duoP.hidden=!two;$('duo').hidden=two||!window.Peer;
- $('new').textContent=two?(D.done[D.me]===total()?'Not stuck':"I'm stuck"):'New game';$('set').textContent=two?'Leave':'Settings';if(!two)return;
+ $('new').textContent=two?(D.done[D.me]===total()?'Not stuck':"I'm stuck"):'New game';$('set').textContent=two?'Leave':'Settings';$('view').hidden=!two;$('view').textContent=opt.view?'Hide table':'Show table';if(!two)return;
  Object.assign(duoP.style,{left:X(4)+'px',top:L.y2+'px',width:X(6)+L.w-X(4)+'px',height:L.h+'px'});
  const t=!live()?`Reconnecting to ${D.opp}…`:D.done[1-D.me]===total()?`${D.opp} is stuck`:`${D.opp} is playing`;
  if(duoP.textContent!==t)duoP.textContent=t;
@@ -500,7 +533,7 @@ for(const x of['dDuo','dEnd'])$(x).addEventListener('cancel',e=>{if(D)e.preventD
 
 function start(d){
  const g=window.Peer&&load('vs-duo',null);
- if(g?.D?.g&&Date.now()-g.at<12*36e5){D=g.D;S=g.S;connect();awake()}
+ if(g?.D?.g&&Date.now()-g.at<12*36e5){D=g.D;S=g.S;connect();awake();countdown()}
  else S=d?.S||load('vs-game',null);
  layout();if(S)render();else newGame();
  new ResizeObserver(()=>{layout();render()}).observe(board);
