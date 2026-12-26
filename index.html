@@ -73,6 +73,19 @@ label.line+label.line{margin-top:0}
 input[type=range]{width:100%;height:44px;accent-color:#007a00;touch-action:pan-x}
 input[type=checkbox]{width:26px;height:26px;accent-color:#007a00}
 select{font:inherit;font-size:16px;min-height:40px;padding:0 8px;border:1px solid #999;border-radius:8px;background:#fff;color:#111}
+#dStats{width:min(94vw,560px)}
+#dStats select,#dStats input{font:inherit;font-size:16px;min-height:44px;padding:0 8px;border:1px solid #999;border-radius:8px;background:#fff;color:#111;width:100%}
+#custom{display:flex;gap:10px;margin-top:10px}#custom label{flex:1;min-width:0;font-size:14px}
+#rate{margin:14px 0 0;font-size:18px;font-weight:700}#rate b{font-size:52px;line-height:1.1;margin-right:8px}
+.note{font-size:14px;color:#555}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.tiles div{background:#f0f3f0;border-radius:10px;padding:8px 12px;font-size:14px;color:#444}.tiles b{display:block;font-size:21px;color:#111}
+#trend{margin:14px 0}#trend svg{display:block;width:100%;height:auto;touch-action:pan-y}#trend text{font-size:12px;fill:#555}
+h3{margin:16px 0 4px;font-size:17px}
+#games{list-style:none;margin:0;padding:0}#games li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid #ddd}
+#games span{display:block}#games .note{font-weight:500}
+#games .tag{text-align:right;font-weight:700;white-space:nowrap}.tag i{font-style:normal;display:inline-block;margin-top:2px;padding:1px 8px;border-radius:20px;font-size:14px;background:#e6e6e6;color:#333}
+.tag .w{background:#007a00;color:#fff}.tag .y{background:#ffe08a;color:#3d2c00}
 @media(orientation:landscape) and (max-height:520px){
  body{display:grid;grid-template:auto 1fr/1fr 96px}
  header{padding:6px 12px 4px}nav{grid-column:2;grid-row:1/3;flex-direction:column}nav button{white-space:normal}main{grid-row:2}}
@@ -111,7 +124,22 @@ nav{padding-bottom:env(safe-area-inset-bottom)}
 <label class="line" for="passes">Times through the deck<select id="passes"><option value="0">Unlimited</option><option value="3">3 (Vegas)</option></select></label>
 <label class="line" for="keep">Carry money between games<input type="checkbox" id="keep"></label>
 <p id="stats"></p>
+<div class="row"><button id="toStats">My win rate</button></div>
 <div class="row"><button id="reset">Reset money and stats</button><button class="go" data-close>Done</button></div></dialog>
+
+<dialog id="dReset"><h2>Reset everything?</h2><p>This clears your money, your totals and your list of games. It can't be undone.</p>
+<div class="row"><button id="resetYes">Reset</button><button class="go" data-close>Keep them</button></div></dialog>
+
+<dialog id="dStats"><h2>My win rate</h2>
+<select id="range" aria-label="Games to include"><optgroup label="By games"><option value="n10">Last 10 games</option><option value="n25">Last 25 games</option><option value="n50">Last 50 games</option><option value="n100">Last 100 games</option><option value="n">Last … games (choose)</option></optgroup>
+<optgroup label="By date"><option value="d1">Today</option><option value="d7">Last 7 days</option><option value="d30">Last 30 days</option><option value="d90">Last 90 days</option><option value="dates">Dates (choose)</option></optgroup><option value="all">All recorded games</option></select>
+<div id="custom"><label id="cn">Number of games<input type="number" id="num" min="1" inputmode="numeric"></label><label id="cf">From<input type="date" id="from"></label><label id="ct">To<input type="date" id="to"></label></div>
+<p id="rate"></p><p class="note" id="life" style="margin-top:0"></p>
+<div class="tiles" id="tiles"></div><div id="trend"></div>
+<h3 id="gh">Games</h3><ul id="games"></ul>
+<div class="row"><button id="more">Show more games</button></div>
+<p class="note" id="about"></p>
+<div class="row"><button class="go" data-close>Done</button></div></dialog>
 
 <dialog id="dDuo"><div id="lobby"><h2>Play together</h2>
 <p>You each get your own deck and table. The 8 piles in the middle are shared. Most cards in the middle wins.</p>
@@ -128,7 +156,7 @@ nav{padding-bottom:env(safe-area-inset-bottom)}
 
 <dialog id="dEnd"><h2 id="et"></h2><p id="ep"></p><div class="row"><button class="go" id="rematch">Play again</button><button id="eleave">Leave</button></div></dialog>
 
-<dialog id="dWin"><h2>You won!</h2><p id="wtext"></p><div class="row"><button class="go" id="again">Deal new game</button></div></dialog>
+<dialog id="dWin"><h2>You won!</h2><p id="wtext"></p><div class="row"><button class="go" id="again">Deal new game</button><button id="winStats">My win rate</button></div></dialog>
 
 <script src="peerjs.min.js"></script>
 <script>
@@ -159,6 +187,7 @@ const gather=()=>[...S.found.flat(),...S.tab.flat(),...S.waste,...S.stock];
 /* ---------- game ---------- */
 const core=()=>JSON.stringify({stock:S.stock,waste:S.waste,found:S.found,tab:S.tab,down:S.down,fan:S.fan,pass:S.pass,moves:S.moves});
 function newGame(){
+ lost();
  if(S&&S.moves&&opt.keep)opt.bank+=result();
  let d=S?gather():[...Array(52).keys()];
  for(let i=0;i<opt.riffles;i++)d=riffle(d);
@@ -198,7 +227,7 @@ function move(s,d){
  const cs=cardsOf(s);step();take(s);
  (d.p==='f'?S.found[d.i]:S.tab[d.i]).push(...cs);
  sel=null;
- if(!duo()&&S.found.every(f=>f.length===13)){S.over=true;opt.won++;setTimeout(win,500)}
+ if(!duo()&&S.found.every(f=>f.length===13)){S.over=true;opt.won++;record(1);setTimeout(win,500)}
  save();send();render();finish();return true}
 /* Auto-finish: only once every card is face up and the stock and waste are empty, when the win is certain */
 const ready=()=>!S.over&&!S.stock.length&&!S.waste.length&&S.down.every(d=>!d);
@@ -378,6 +407,145 @@ function check(){
   msgEl.textContent='Not stuck. '+(extra?(n?`${cards(n+1)} can play (outlined in blue).`:'The outlined card is a setup move: it leads to something a few moves later.'):n?`${cards(n)} can play (outlined in blue).`:'Nothing useful on the table right now, so keep drawing from the stock.')};
  setTimeout(turn)}
 
+/* ---------- Could this deal be won? ----------
+Plays a deal out knowing where every card is, the way nobody can at the table. r: 1 = yes, it found a way to win;
+0 = no, it went through everything; 2 = gave up first. Knows the 3-card draw and the limit on passes (0 = no limit). */
+function dealSolver(deck,limit,most,tries=60){
+ // One position is 185 bytes: 0-3 foundation counts, 4-10 column lengths, 11-17 face-down counts, 18 cards in the waste,
+ // 19 pass, 20 stock+waste size, 21-44 stock+waste in drawing order, then 20 bytes per column.
+ const T=45,SZ=185,first=new Uint8Array(SZ),talon=Array(52).fill(0);let n=0,seed=1;
+ const rand=()=>{seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed};
+ for(let r=0;r<7;r++)for(let c=r;c<7;c++)first[T+c*20+r]=deck[n++];
+ for(let i=0;i<7;i++){first[4+i]=i+1;first[11+i]=i}
+ first[19]=1;first[20]=24;for(let i=0;i<24;i++){first[21+i]=deck[n+i];talon[deck[n+i]]=1}
+ // Fingerprint: a random number for each 'this card lies on that one' (52 = bare table), 'still in the stock' and 'turned over'.
+ // Column order drops out by itself, and a move changes only two or three of the numbers.
+ seed=0x2545F491;const ZA=new Int32Array(53*52),ZB=new Int32Array(53*52),TA=new Int32Array(52),TB=new Int32Array(52),FA=new Int32Array(52),FB=new Int32Array(52),PA=new Int32Array(128),PB=new Int32Array(128);
+ for(const z of[ZA,ZB,TA,TB,FA,FB,PA,PB])for(let i=0;i<z.length;i++){rand();rand();z[i]=Math.imul(rand(),0x9E3779B1)^rand()>>>11}
+ let h0a=0,h0b=0;
+ for(let i=0;i<7;i++)for(let j=0;j<=i;j++){const e=(j?first[T+i*20+j-1]:52)*52+first[T+i*20+j];h0a^=ZA[e];h0b^=ZB[e]}
+ for(let i=0;i<24;i++){h0a^=TA[first[21+i]];h0b^=TB[first[21+i]]}
+ const S=Uint8Array.from({length:52},(_,c)=>c/13|0),R=Uint8Array.from({length:52},(_,c)=>c%13);
+ const fits=(c,e)=>((S[c]^S[e])&1)===1&&R[e]===R[c]+1;
+ let A=null,B=null,mask=0,used=0,noise=0,total=0,round=0,cap=0,depth=0,ca=0,cb=0;
+ const st=[first],ha=[h0a],hb=[h0b],lo=[0],hi=[0],path=[];let mm=new Int32Array(1<<16),mp=new Float32Array(1<<16),nm=0;
+ const where=(q,pos,ps)=>limit?pos+ps*32:pos===q||pos%3===0?0:pos; // with unlimited passes, a waste of 3, 6, 9... offers just what a new pass does
+ function seen(a,b){let y=b||1,i=(a^y>>>9)&mask;while(A[i]||B[i]){if(A[i]===a&&B[i]===y)return true;i=i+1&mask}A[i]=a;B[i]=y;used++;return false}
+ function go(p,s,k,d){if(noise)p+=(rand()>>>0)/4294967296*noise;if(nm===mm.length){const a=new Int32Array(nm*2),b=new Float32Array(nm*2);a.set(mm);b.set(mp);mm=a;mp=b}
+  let i=nm++;const b=lo[depth];while(i>b&&mp[i-1]>p){mp[i]=mp[i-1];mm[i]=mm[i-1];i--}mp[i]=p;mm[i]=s<<16|k<<3|d}
+ function moves(q){
+  lo[depth]=nm;
+  for(let i=0;i<7;i++){const e=q[4+i];if(!e)continue;const c=q[T+i*20+e-1],s=S[c],r=R[c];
+   if(q[s]===r&&q[(s+1)&3]>=r&&q[(s+3)&3]>=r&&q[(s+2)&3]>=r-1){go(0,i,e-1,7);hi[depth]=nm;return}} // nothing left could ever need this card: always play it
+  for(let i=0;i<7;i++){const e=q[4+i],d=q[11+i],p=T+i*20;if(!e)continue;const c=q[p+e-1];
+   if(q[S[c]]===R[c])go(e-1===d&&d?60+d:40,i,e-1,7);
+   for(let k=d;k<e;k++){const x=q[p+k];if(k>d){const u=q[p+k-1];if(q[S[u]]!==R[u])continue} // splitting a run only helps if it frees a card for the foundation
+    let hole=false;for(let j=0;j<7;j++){if(j===i)continue;const l=q[4+j];
+     if(!l){if(R[x]!==12||k===0||hole)continue;hole=true}else if(!fits(x,q[T+j*20+l-1]))continue;
+     go(k===d?(d?50+d:12):22,i,k,j)}}}
+  const N=q[20];
+  if(N){let got=0,w=0,ps=q[19],j=q[18];
+   for(let lap=0;;){if(j&&!(got>>j&1)){got|=1<<j;const c=q[20+j],b=ps*32+j;if(q[S[c]]===R[c])go(38-w,7,b,7);
+     let hole=false;for(let t=0;t<7;t++){const l=q[4+t];if(!l){if(R[c]!==12||hole)continue;hole=true}else if(!fits(c,q[T+t*20+l-1]))continue;go((R[c]===12?30:26)-w,7,b,t)}}
+    w+=.3;if(j<N)j=j+3<N?j+3:N;else{if(lap||(limit&&ps>=limit))break;lap=1;if(limit)ps++;j=N<3?N:3}}}
+  for(let s=0;s<4;s++)if(q[s]>1){const c=s*13+q[s]-1;let use=-1;
+   for(let j=0;j<7;j++){const l=q[4+j];if(!l||!fits(c,q[T+j*20+l-1]))continue;
+    if(use<0){use=0;const r=q[s]-2; // only worth bringing back if some card could go on it
+     for(const o of[(s+1)&3,(s+3)&3]){const x=o*13+r;if(q[o]===r+1)use=1;for(let i=21;i<21+N;i++)if(q[i]===x)use=1;
+      for(let i=0;i<7;i++)for(let k=q[11+i];k<q[4+i];k++)if(q[T+i*20+k]===x)use=1}}
+    if(use)go(-5,8,s,j)}}
+  hi[depth]=nm}
+ function look(q,m){ // the fingerprint after a move, without making it
+  const s=m>>16,k=m>>3&8191,d=m&7;let a=ha[depth],b=hb[depth],c,N=q[20],pos=q[18],ps=q[19];const w=where(N,pos,ps);
+  if(s===7){const j=k&31;c=q[20+j];a^=TA[c];b^=TB[c];N--;pos=j-1;ps=k>>5}
+  else if(s===8)c=k*13+q[k]-1;
+  else{const p=T+s*20,u=k?q[p+k-1]:52;c=q[p+k];const e=u*52+c;a^=ZA[e];b^=ZB[e];if(k&&q[11+s]>=k){a^=FA[u];b^=FB[u]}}
+  if(d<7){const l=q[4+d],e=(l?q[T+d*20+l-1]:52)*52+c;a^=ZA[e];b^=ZB[e]}
+  const v=where(N,pos,ps);ca=a^PA[w]^PA[v];cb=b^PB[w]^PB[v]}
+ function apply(q,m){const s=m>>16,k=m>>3&8191,d=m&7;let c;
+  if(s===7){const j=k&31;c=q[20+j];q.copyWithin(20+j,21+j,21+q[20]);q[20]--;q[18]=j-1;q[19]=k>>5}
+  else if(s===8){c=k*13+q[k]-1;q[k]--}
+  else{const p=T+s*20,e=q[4+s];c=q[p+k];if(d<7){const z=T+d*20+q[4+d];for(let i=k;i<e;i++)q[z+i-k]=q[p+i];q[4+d]+=e-k}
+   q[4+s]=k;if(k&&q[11+s]>=k)q[11+s]=k-1}
+  if(d===7)q[S[c]]++;else if(s>6)q[T+d*20+q[4+d]++]=c;
+  return c*8+d}
+ const won=q=>!q[20]&&!q[11]&&!q[12]&&!q[13]&&!q[14]&&!q[15]&&!q[16]&&!q[17];
+ // Short tries with the move order shaken up find most wins fast. The last round goes through everything: only that can say 'no'.
+ function begin(){const last=round===tries;cap=last?most:5000;noise=last?0:round?20+round%7*8:0;seed=round*7919+1;
+  let z=1024;while(z<cap*1.35)z*=2;if(!A||A.length!==z){A=new Int32Array(z);B=new Int32Array(z)}else{A.fill(0);B.fill(0)}
+  mask=z-1;used=0;depth=0;nm=0;seen(h0a,h0b);moves(first)}
+ begin();
+ return ms=>{const end=performance.now()+ms;
+  for(;;){if(!(++total&1023)&&performance.now()>end)return null;
+   if(hi[depth]===lo[depth]){nm=lo[depth];if(depth--===0)return{r:0,total};continue}
+   const m=mm[--hi[depth]],p=st[depth];nm=hi[depth];look(p,m);if(seen(ca,cb))continue;
+   const q=st[depth+1]||=new Uint8Array(SZ);q.set(p);path[depth]=apply(q,m);
+   if(won(q))return{r:1,total,round,path:path.slice(0,depth+1)};
+   if(used>=cap){if(round===tries)return{r:2,total};round++;begin();continue}
+   depth++;ha[depth]=ca;hb[depth]=cb;moves(q)}}}
+
+/* ---------- the list of games, and the win rate screen ----------
+One entry per finished game, solo only: t when it ended, w won, d the 52 cards as dealt, p passes allowed, m moves, s seconds,
+f cards on the foundation, a a replay of the same deal, r whether it could be won (missing = not checked yet) */
+let log=load('vs-log',[]);if(!Array.isArray(log))log=[];
+function dealt(){try{const s=JSON.parse(S.start),d=[];for(let r=0;r<7;r++)for(let c=r;c<7;c++)d.push(s.tab[c][r]);d.push(...s.stock.reverse());return str(d)}catch{return''}}
+function record(w){
+ if(S.logged)return;S.logged=true;const d=dealt(),g={t:Date.now(),w,d,p:opt.passes,m:S.moves,s:S.time,f:S.found.flat().length};
+ if(S.again)g.a=1;
+ const twin=log.find(x=>x.d===d&&(x.w||x.r===1)&&(!x.p||x.p===g.p));if(w||twin)g.r=1;else if(d.length!==52)g.r=2;
+ log.push(g);store('vs-log',log);judgeDeals()}
+const lost=()=>{if(S&&S.counted&&!S.over)record(0)}; // a game counts as played from its first move, so leaving it is a loss
+let judging=null; // one deal at a time, newest first, away from the game so it never slows down
+function judgeDeals(){
+ if(judging)return;const g=log.findLast(x=>x.r===undefined);if(!g)return;
+ const d=[...g.d].map(c=>id(c,0)),me=judging={},done=r=>{if(judging!==me)return;judging=null;me.w?.terminate();if(log.includes(g)){g.r=r;store('vs-log',log);if($('dStats').open)showStats()}setTimeout(judgeDeals,300)};
+ const here=()=>{const run=dealSolver(d,g.p,300000),turn=()=>{const a=run(8);a?done(a.r):setTimeout(turn,30)};turn()};
+ try{const u=URL.createObjectURL(new Blob([dealSolver+';onmessage=e=>postMessage(dealSolver(...e.data)(Infinity).r)'],{type:'text/javascript'}));
+  me.w=new Worker(u);me.w.onmessage=e=>done(e.data);me.w.onerror=e=>{e.preventDefault();me.w.terminate();me.w=null;if(!me.here){me.here=1;here()}};me.w.postMessage([d,g.p,3000000]);setTimeout(()=>URL.revokeObjectURL(u),5000)}
+ catch{me.w=null;here()}}
+const day=(back=0)=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-back);return d}, iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+function chosenGames(){
+ const v=opt.range||'n10';if(v==='all')return log.slice();
+ if(v==='dates'){let a=$('from').value,b=$('to').value;if(a&&b&&a>b)[a,b]=[b,a];return log.filter(g=>{const d=iso(new Date(g.t));return(!a||d>=a)&&(!b||d<=b)})}
+ if(v[0]==='d')return log.filter(g=>g.t>=+day(v.slice(1)-1));
+ return log.slice(-Math.max(1,+v.slice(1)||opt.num||20))}
+const pct=(a,b)=>b?Math.round(100*a/b)+'%':'–', mins=s=>`${s/60|0}:${String(Math.round(s)%60).padStart(2,'0')}`;
+let shown=30;
+function showStats(){
+ const v=opt.range||'n10',G=chosenGames(),n=G.length,won=G.filter(g=>g.w),L=G.filter(g=>!g.w),yes=L.filter(g=>g.r===1).length,no=L.filter(g=>g.r===0).length,wait=L.filter(g=>g.r===undefined).length,idk=L.filter(g=>g.r===2).length;
+ $('range').value=v;$('custom').hidden=v!=='n'&&v!=='dates';$('cn').hidden=v!=='n';$('cf').hidden=$('ct').hidden=v!=='dates';
+ $('rate').innerHTML=n?`<b>${pct(won.length,n)}</b>${won.length} won of ${n}`:log.length?'No games in this range.':'No games recorded yet.';
+ const old=Math.max(0,opt.played-log.length-(S.counted&&!S.logged?1:0)),oldWon=Math.max(0,opt.won-log.filter(g=>g.w).length);
+ $('life').textContent=`Lifetime: ${opt.won} won of ${opt.played} (${pct(opt.won,opt.played)})`;
+ let best=0,run=0;for(const g of G){run=g.w?run+1:0;best=Math.max(best,run)}
+ let now=0;for(let i=n-1;i>=0&&G[i].w===G[n-1].w;i--)now++;
+ const cash=G.reduce((a,g)=>a-52+5*g.f,0),tile=(k,x)=>`<div><b>${x}</b>${k}</div>`,avg=(a,k)=>a.reduce((t,g)=>t+g[k],0)/a.length;
+ $('tiles').innerHTML=!n?'':tile('Lost, but winnable',yes+(wait?' so far':''))+tile('Lost, not winnable',no+(wait?' so far':''))
+  +tile('Win rate on winnable deals',pct(won.length,won.length+yes))+tile('Best winning streak',best)
+  +tile((G[n-1].w?'Wins':'Losses')+' in a row '+(G[n-1]===log.at(-1)?'now':'at the end'),now)+tile('Average time to win',won.length?mins(avg(won,'s')):'–')
+  +tile('Money',money(cash))+tile('Average cards up',avg(G,'f').toFixed(1)+' of 52');
+ trend(G);
+ $('gh').hidden=!n;$('games').innerHTML=G.slice(-shown).reverse().map(g=>{const t=new Date(g.t),tag=g.r===1?'<i class="y">Winnable</i>':g.r===0?'<i>Not winnable</i>':g.r===2?'<i>Couldn\'t tell</i>':'<i>Checking…</i>';
+  return`<li><div><span>${t.toLocaleDateString(undefined,{month:'short',day:'numeric',year:t.getFullYear()===new Date().getFullYear()?undefined:'numeric'})}, ${t.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}${g.a?' (replay)':''}</span><span class="note">${mins(g.s)}, ${g.m} ${g.m===1?'move':'moves'}, ${g.f} up, ${money(-52+5*g.f)}</span></div><div class="tag">${g.w?'<i class="w">Won</i>':`<span>Lost</span>${tag}`}</div></li>`}).join('');
+ $('more').parentNode.hidden=n<=shown;
+ $('about').textContent=(old?`${old} earlier games (${oldWon} won) were only kept as totals, so they count in Lifetime but can't be listed or filtered. `:'')
+  +'Winnable means there was a way to win if you could have seen every card, so a winnable loss isn\'t always a mistake.'+(idk?` ${idk} ${idk===1?'loss was':'losses were'} too complicated to settle.`:'')}
+function trend(G){ // win rate over each run of 10 games
+ const K=10,el=$('trend');if(G.length<K+2){el.innerHTML='';return}
+ const P=[];for(let i=K;i<=G.length;i++)P.push(G.slice(i-K,i).filter(g=>g.w).length/K);
+ const W=500,H=170,x0=40,x1=W-14,y0=12,y1=H-28,X=i=>x0+(x1-x0)*i/(P.length-1),Y=p=>y1-(y1-y0)*p,all=G.filter(g=>g.w).length/G.length,date=g=>new Date(g.t).toLocaleDateString(undefined,{month:'short',day:'numeric'});
+ const label=i=>`Win rate over 10 games: ${Math.round(P[i]*100)}% (ending ${date(G[i+K-1])})`,last=P.length-1;
+ el.innerHTML=`<h3 id="tl"></h3><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Win rate over each run of 10 games, now ${Math.round(P[last]*100)}%">`+[0,.5,1].map(p=>`<path d="M${x0} ${Y(p)}H${x1}" stroke="#ddd"/><text x="${x0-6}" y="${Y(p)+4}" text-anchor="end">${p*100}%</text>`).join('')
+  +`<path d="M${x0} ${Y(all)}H${x1}" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/><path d="M${P.map((p,i)=>X(i).toFixed(1)+' '+Y(p).toFixed(1)).join('L')}" fill="none" stroke="#007a00" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle r="5" fill="#007a00" stroke="#fff" stroke-width="2"/><text x="${x0}" y="${H-8}">${date(G[K-1])}</text><text x="${x1}" y="${H-8}" text-anchor="end">${date(G.at(-1))}</text></svg><p class="note" style="margin:0">Dashed line: average for these games, ${pct(all*G.length,G.length)}. Slide along the chart to see any point.</p>`;
+ const svg=el.querySelector('svg'),dot=el.querySelector('circle'),at=i=>{dot.setAttribute('cx',X(i));dot.setAttribute('cy',Y(P[i]));$('tl').textContent=label(i)};at(last);
+ svg.onpointermove=svg.onpointerdown=e=>{const b=svg.getBoundingClientRect();at(Math.max(0,Math.min(last,Math.round(((e.clientX-b.left)/b.width*W-x0)/(x1-x0)*last))))};svg.onpointerleave=()=>at(last)}
+function openStats(){shown=30;$('num').value=opt.num||20;if(!$('to').value){$('to').value=iso(day());$('from').value=iso(day(29))}showStats();$('dStats').showModal();$('dStats').scrollTop=0;judgeDeals()}
+$('range').onchange=e=>{opt.range=e.target.value;shown=30;save();showStats()};
+$('num').oninput=e=>{opt.num=Math.max(1,Math.floor(+e.target.value)||20);save();showStats()};
+$('from').onchange=$('to').onchange=()=>showStats();
+$('more').onclick=()=>{shown+=100;showStats()};
+$('toStats').onclick=()=>{$('dSet').close();openStats()};$('winStats').onclick=openStats;
+
 /* ---------- buttons and settings ---------- */
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('undo').onclick=()=>{clearCheck();undo()};
@@ -387,7 +555,7 @@ $('snew').onclick=()=>{$('dStuck').close();duo()?stuck(true):newGame()};
 $('new').onclick=()=>{clearCheck();if(duo())return stuck();S.moves&&!S.over?$('dNew').showModal():newGame()};
 $('deal').onclick=()=>{$('dNew').close();newGame()};
 $('again').onclick=()=>{$('dWin').close();newGame()};
-$('replay').onclick=()=>{$('dNew').close();Object.assign(S,JSON.parse(S.start),{time:0,hist:[],over:false,counted:false});sel=null;save();render()};
+$('replay').onclick=()=>{$('dNew').close();lost();Object.assign(S,JSON.parse(S.start),{time:0,hist:[],over:false,counted:false,logged:false,again:true});sel=null;save();render()};
 function showSet(){
  $('riffles').value=opt.riffles;$('rn').textContent=opt.riffles+(opt.riffles===1?' riffle':' riffles');
  const d=DIST[opt.riffles-1];$('rd').textContent=(d<.1?'Under 0.1':d.toFixed(d<10?1:0))+'% away from perfectly random';
@@ -400,7 +568,8 @@ $('riffles').oninput=e=>change({riffles:+e.target.value});
 $('r7').onclick=()=>change({riffles:7});$('r12').onclick=()=>change({riffles:12});
 $('passes').onchange=e=>change({passes:+e.target.value});
 $('keep').onchange=e=>change({keep:e.target.checked});
-$('reset').onclick=()=>change({bank:0,played:0,won:0});
+$('reset').onclick=()=>$('dReset').showModal();
+$('resetYes').onclick=()=>{$('dReset').close();log=[];store('vs-log',log);S.counted=false;change({bank:0,played:0,won:0})};
 setInterval(()=>{if(!S||S.over||counting()||(!duo()&&(document.hidden||!S.moves||document.querySelector('dialog[open]'))))return;S.time++;duo()?panel():$('time').textContent='Time: '+clock();if(S.time%5===0)save()},1000);
 
 /* ---------- Two players ----------
@@ -535,7 +704,8 @@ function start(d){
  const g=window.Peer&&load('vs-duo',null);
  if(g?.D?.g&&Date.now()-g.at<12*36e5){D=g.D;S=g.S;connect();awake();countdown()}
  else S=d?.S||load('vs-game',null);
- layout();if(S)render();else newGame();
+ if(!duo()&&S?.over)record(1); // won just before this version arrived
+ layout();if(S)render();else newGame();setTimeout(judgeDeals,1500);
  new ResizeObserver(()=>{layout();render()}).observe(board);
  if(duo())ui();else if(S.over)win();finish()}
 window.claude?.hot?.snapshot(()=>({S}));
